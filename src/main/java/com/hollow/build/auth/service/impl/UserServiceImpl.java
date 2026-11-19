@@ -41,14 +41,14 @@ public class UserServiceImpl implements UserService {
 
 		String ip = loginAttemptService.getClientIP(request);
 
-		if (loginAttemptService.isBlocked(userLoginRequest.getUsername(), ip)) {
+		if (loginAttemptService.isBlocked(userLoginRequest.getPreferredUsername(), ip)) {
 			return new ApiResponse<>(GlobalErrorCodeConstants.TOO_MANY_REQUESTS.getCode(),
 					GlobalErrorCodeConstants.TOO_MANY_REQUESTS.getMsg());
 		}
 
 		UsernamePasswordAuthenticationToken authenticationToken =
 				new UsernamePasswordAuthenticationToken(
-						userLoginRequest.getUsername(),
+						userLoginRequest.getPreferredUsername(),
 						userLoginRequest.getPassword()
 				);
 
@@ -56,8 +56,8 @@ public class UserServiceImpl implements UserService {
 		try {
 			authenticate = authenticationManager.authenticate(authenticationToken);
 		} catch (AuthenticationException e) {
-			loginAttemptService.recordFailedAttempt(userLoginRequest.getUsername(), ip);
-			log.error("用户 {} 登录失败: {}", userLoginRequest.getUsername(), e.getMessage());
+			loginAttemptService.recordFailedAttempt(userLoginRequest.getPreferredUsername(), ip);
+			log.error("用户 {} 登录失败: {}", userLoginRequest.getPreferredUsername(), e.getMessage());
 			return new ApiResponse<>(
 					GlobalErrorCodeConstants.UNAUTHORIZED.getCode(),
 					"验证失败"
@@ -67,7 +67,7 @@ public class UserServiceImpl implements UserService {
 		CustomUserDetails loginUser = (CustomUserDetails) authenticate.getPrincipal();
 
 		// 登录成功
-		loginAttemptService.clearAttempts(userLoginRequest.getUsername());
+		loginAttemptService.clearAttempts(userLoginRequest.getPreferredUsername());
 		return ApiResponse.success(localTokenService.issue(loginUser.getUser()));
 	}
 }

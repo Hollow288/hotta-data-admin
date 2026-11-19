@@ -123,11 +123,11 @@ public class SsoLoginService {
                     .headers(headers -> headers.setBearerAuth(ssoAccessToken))
                     .retrieve().body(Map.class);
             if (userInfo == null || !jwt.getSubject().equals(userInfo.get("sub"))
-                    || !(userInfo.get("username") instanceof String username) || blank(username)) {
+                    || !(userInfo.get("preferred_username") instanceof String preferredUsername) || blank(preferredUsername)) {
                 throw new SsoLoginException(401, "SSO 用户身份校验失败");
             }
-            User user = userMapper.selectByUsername(username);
-            if (user == null || !username.equals(user.getUsername()) || !"1".equals(user.getIsEnabled())) {
+            User user = userMapper.selectByUsername(preferredUsername);
+            if (user == null || !preferredUsername.equals(user.getUsername()) || !"1".equals(user.getIsEnabled())) {
                 throw new SsoLoginException(403, "后台用户不存在或已停用");
             }
             TokenSuccessResponseDto result = localTokenService.issue(user);

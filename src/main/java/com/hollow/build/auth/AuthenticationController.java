@@ -14,6 +14,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.web.bind.annotation.PostMapping;
@@ -45,7 +46,7 @@ public class AuthenticationController {
 	@BypassRateLimit
 	@PostMapping(value = "/auth/login")
 	@Operation(summary = "Validates user login credentials", description = "Validates user login credentials and returns access-token on successful authentication")
-	public ApiResponse<TokenSuccessResponseDto> login(@RequestBody final UserLoginRequestDto userLoginRequest, HttpServletRequest request) {
+	public ApiResponse<TokenSuccessResponseDto> login(@Valid @RequestBody final UserLoginRequestDto userLoginRequest, HttpServletRequest request) {
 		return userService.login(userLoginRequest,request);
 	}
 
