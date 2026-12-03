@@ -1,21 +1,19 @@
 package com.hollow.build.imagehost;
 
-import com.google.common.net.InetAddresses;
+import com.hollow.build.auth.util.LoginAttemptService;
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.beans.factory.annotation.Value;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
-import org.springframework.security.web.util.matcher.IpAddressMatcher;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 
 @Service
+@RequiredArgsConstructor
 public class ImageHostQuota {
 
     static final int DAILY_LIMIT = 20;
@@ -30,17 +28,7 @@ public class ImageHostQuota {
             """, Long.class);
 
     private final StringRedisTemplate redis;
-    private final List<IpAddressMatcher> trustedProxies;
-
-    public ImageHostQuota(StringRedisTemplate redis,
-                          @Value("${IMAGE_HOST_TRUSTED_PROXIES:}") String trustedProxies) {
-        this.redis = redis;
-        this.trustedProxies = Arrays.stream(trustedProxies.split(","))
-                .map(String::strip)
-                .filter(value -> !value.isEmpty())
-                .map(IpAddressMatcher::new)
-                .toList();
-    }
+    private final LoginAttemptService loginAttemptService;
 
     public Quota current(HttpServletRequest request) {
         Window window = window(clientIp(request));
@@ -66,25 +54,7 @@ public class ImageHostQuota {
     }
 
     String clientIp(HttpServletRequest request) {
-        String ip = InetAddresses.toAddrString(InetAddresses.forString(request.getRemoteAddr()));
-        if (!isTrustedProxy(ip)) {
-            return ip;
-        }
-
-        String forwarded = String.join(",", Collections.list(request.getHeaders("X-Forwarded-For")));
-        String[] hops = forwarded.split(",", -1);
-        for (int i = hops.length - 1; i >= 0 && isTrustedProxy(ip); i--) {
-            try {
-                ip = InetAddresses.toAddrString(InetAddresses.forString(hops[i].strip()));
-            } catch (IllegalArgumentException ex) {
-                break;
-            }
-        }
-        return ip;
-    }
-
-    private boolean isTrustedProxy(String ip) {
-        return trustedProxies.stream().anyMatch(proxy -> proxy.matches(ip));
+        return loginAttemptService.getClientIP(request);
     }
 
     private record Window(String key, Instant resetAt) {}

@@ -6,14 +6,11 @@ import com.hollow.build.ratelimit.BypassRateLimit;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.CacheControl;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -64,32 +61,10 @@ public class ImageHostController {
         try {
             var stored = storage.store(bytes, format, days, uploaderIp);
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                    .body(ApiResponse.success(new UploadResult(stored.path(), stored.expiresAt(), remaining)));
+                    .body(ApiResponse.success(new UploadResult(stored.url(), stored.expiresAt(), remaining)));
         } catch (Exception ex) {
             log.error("Image host upload failed", ex);
             return reject(HttpStatus.SERVICE_UNAVAILABLE, "图床暂时无法上传，请稍后再试");
-        }
-    }
-
-    @PublicEndpoint
-    @BypassRateLimit
-    @GetMapping("/files/{days}/{fileName}")
-    public ResponseEntity<InputStreamResource> getImage(@PathVariable int days, @PathVariable String fileName) {
-        try {
-            var image = storage.load(days, fileName);
-            if (image == null) {
-                return ResponseEntity.notFound().cacheControl(CacheControl.noStore()).build();
-            }
-            return ResponseEntity.ok()
-                    .contentType(image.contentType())
-                    .cacheControl(CacheControl.maxAge(image.maxAge()).cachePublic().mustRevalidate())
-                    .header(HttpHeaders.CONTENT_DISPOSITION, "inline")
-                    .header("X-Content-Type-Options", "nosniff")
-                    .header("Content-Security-Policy", "default-src 'none'; sandbox")
-                    .body(new InputStreamResource(image.stream()));
-        } catch (Exception ex) {
-            log.error("Image host read failed", ex);
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).cacheControl(CacheControl.noStore()).build();
         }
     }
 
@@ -98,5 +73,5 @@ public class ImageHostController {
                 .body(new ApiResponse<>(status.value(), message));
     }
 
-    public record UploadResult(String path, Instant expiresAt, ImageHostQuota.Quota quota) {}
+    public record UploadResult(String url, Instant expiresAt, ImageHostQuota.Quota quota) {}
 }

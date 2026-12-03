@@ -1,12 +1,16 @@
 package com.hollow.build.imagehost;
 
+import com.hollow.build.auth.config.TokenConfigurationProperties;
+import com.hollow.build.auth.util.LoginAttemptService;
+import com.hollow.build.config.MinioConfigurationProperties;
 import com.hollow.build.utils.MinioUtil;
-import io.minio.GetObjectArgs;
+import com.hollow.build.utils.RedisUtil;
 import io.minio.MinioClient;
 import io.minio.ObjectWriteResponse;
 import io.minio.PutObjectArgs;
 import io.minio.RemoveObjectArgs;
 import io.minio.SetBucketLifecycleArgs;
+import io.minio.SetBucketPolicyArgs;
 import org.apache.ibatis.datasource.unpooled.UnpooledDataSource;
 import org.apache.ibatis.mapping.Environment;
 import org.apache.ibatis.session.Configuration;
@@ -63,11 +67,11 @@ class ImageHostTest {
         Instant expires = Instant.now().plusSeconds(15 * 86400L);
         when(quota.takeUpload(UPLOADER_IP)).thenReturn(new ImageHostQuota.Quota(20, 19, expires));
         when(storage.store(any(), eq(ImageHostFormat.PNG), eq(15), eq(UPLOADER_IP)))
-                .thenReturn(new ImageHostStorage.StoredImage("image-host/files/15/example.png", expires));
+                .thenReturn(new ImageHostStorage.StoredImage("https://media.ovovk.com/image-host/15d/example.png", expires));
 
         mvc.perform(post(UPLOAD).param("days", "15").contentType(MediaType.APPLICATION_OCTET_STREAM).content(PNG))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.path").value("image-host/files/15/example.png"))
+                .andExpect(jsonPath("$.data.url").value("https://media.ovovk.com/image-host/15d/example.png"))
                 .andExpect(jsonPath("$.data.quota.remaining").value(19));
     }
 
@@ -90,41 +94,52 @@ class ImageHostTest {
     }
 
     @Test
-    void ipResolutionOnlyTrustsConfiguredProxyHops() {
-        var limiter = new ImageHostQuota(mock(StringRedisTemplate.class), "10.1.0.0/24, 2001:db8:1::1");
-        var request = new MockHttpServletRequest();
-        request.setRemoteAddr("198.51.100.40");
-        request.addHeader("X-Forwarded-For", "192.0.2.1, 2001:db8:2::7, 2001:db8:1::1");
-        assertThat(limiter.clientIp(request)).isEqualTo("198.51.100.40");
-        request.setRemoteAddr("10.1.0.2");
-        assertThat(limiter.clientIp(request)).isEqualTo("2001:db8:2::7");
+    void ipResolutionUsesSharedClientIpExtractor() {
+        var loginAttemptService = new LoginAttemptService(mock(RedisUtil.class), new TokenConfigurationProperties());
+        var limiter = new ImageHostQuota(mock(StringRedisTemplate.class), loginAttemptService);
+
+        var directRequest = new MockHttpServletRequest();
+        directRequest.setRemoteAddr("198.51.100.40");
+        assertThat(limiter.clientIp(directRequest)).isEqualTo("198.51.100.40");
+
+        var proxiedRequest = new MockHttpServletRequest();
+        proxiedRequest.setRemoteAddr("172.19.0.4");
+        proxiedRequest.addHeader("X-Forwarded-For", "2001:db8:2::7, 172.19.0.1");
+        assertThat(limiter.clientIp(proxiedRequest)).isEqualTo("2001:db8:2::7");
     }
 
     @Test
-    void minioRulesExpireEachPrefixAndAnExpiredLinkNeverReadsMinio() throws Exception {
+    void minioBucketConfiguresPublicReadPolicyAndLifecycleRulesAndReturnsPublicUrl() throws Exception {
         MinioClient minio = mock(MinioClient.class);
+        var minioProperties = new MinioConfigurationProperties();
+        minioProperties.setPublicEndpoint("https://media.ovovk.com/");
         var uploadMapper = mock(ImageHostUploadMapper.class);
-        var imageStorage = new ImageHostStorage(minio, mock(MinioUtil.class), uploadMapper, "test-image-host");
-        assertThat(imageStorage.load(7, "1-0123456789abcdef0123456789abcdef.png")).isNull();
-        assertThat(imageStorage.load(30, "../example.png")).isNull();
-        verifyNoInteractions(minio);
+        var imageStorage = new ImageHostStorage(minio, mock(MinioUtil.class), minioProperties, uploadMapper, "image-host");
 
         var uploaded = imageStorage.store(PNG, ImageHostFormat.PNG, 30, UPLOADER_IP);
-        assertThat(uploaded.path()).startsWith("image-host/files/30/").endsWith(".png");
+        assertThat(uploaded.url()).startsWith("https://media.ovovk.com/image-host/30d/").endsWith(".png");
+
+        var policy = ArgumentCaptor.forClass(SetBucketPolicyArgs.class);
+        verify(minio).setBucketPolicy(policy.capture());
+        assertThat(policy.getValue().bucket()).isEqualTo("image-host");
+        assertThat(policy.getValue().config()).contains("\"s3:GetObject\"", "\"arn:aws:s3:::image-host/*\"");
+
         var lifecycle = ArgumentCaptor.forClass(SetBucketLifecycleArgs.class);
         verify(minio).setBucketLifecycle(lifecycle.capture());
         assertThat(lifecycle.getValue().config().rules()).allSatisfy(rule ->
-                assertThat(rule.filter().prefix()).isEqualTo("image-host/" + rule.expiration().days() + "d/"));
+                assertThat(rule.filter().prefix()).isEqualTo(rule.expiration().days() + "d/"));
         assertThat(lifecycle.getValue().config().rules()).extracting(rule -> rule.expiration().days())
                 .containsExactly(7, 15, 30);
 
         var put = ArgumentCaptor.forClass(PutObjectArgs.class);
         verify(minio).putObject(put.capture());
-        assertThat(put.getValue().object()).startsWith("image-host/30d/");
+        assertThat(put.getValue().object()).startsWith("30d/");
+        assertThat(uploaded.url()).isEqualTo("https://media.ovovk.com/image-host/" + put.getValue().object());
+
         var audit = ArgumentCaptor.forClass(ImageHostUploadMapper.Upload.class);
         verify(uploadMapper).insert(audit.capture());
         var record = audit.getValue();
-        assertThat(record.bucketName()).isEqualTo("test-image-host");
+        assertThat(record.bucketName()).isEqualTo("image-host");
         assertThat(record.objectName()).isEqualTo(put.getValue().object());
         assertThat(record.uploaderIp()).isEqualTo(UPLOADER_IP);
         assertThat(record.expiresAt().toInstant(ZoneOffset.UTC)).isEqualTo(uploaded.expiresAt());
@@ -132,18 +147,15 @@ class ImageHostTest {
         assertThat(record.retentionDays()).isEqualTo(30);
         assertThat(record.contentType()).isEqualTo("image/png");
         assertThat(record.sizeBytes()).isEqualTo(PNG.length);
-        String fileName = uploaded.path().substring(uploaded.path().lastIndexOf('/') + 1);
-        imageStorage.load(30, fileName);
-        var get = ArgumentCaptor.forClass(GetObjectArgs.class);
-        verify(minio).getObject(get.capture());
-        assertThat(get.getValue().object()).isEqualTo(put.getValue().object());
     }
 
     @Test
     void removesTheUploadedVersionWhenTheAuditWriteFails() throws Exception {
         var minio = mock(MinioClient.class);
+        var minioProperties = new MinioConfigurationProperties();
+        minioProperties.setPublicEndpoint("https://media.ovovk.com");
         var uploadMapper = mock(ImageHostUploadMapper.class);
-        var imageStorage = new ImageHostStorage(minio, mock(MinioUtil.class), uploadMapper, "test-image-host");
+        var imageStorage = new ImageHostStorage(minio, mock(MinioUtil.class), minioProperties, uploadMapper, "image-host");
         var response = mock(ObjectWriteResponse.class);
         when(response.versionId()).thenReturn("uploaded-version");
         when(minio.putObject(any(PutObjectArgs.class))).thenReturn(response);
@@ -171,12 +183,12 @@ class ImageHostTest {
             sql.execute(Files.readString(Path.of("docs/sql/image_host_uploads.sql")));
             try (var session = factory.openSession(true)) {
                 session.getMapper(ImageHostUploadMapper.class).insert(new ImageHostUploadMapper.Upload(
-                        "test-image-host", "image-host/7d/example.png", UPLOADER_IP,
+                        "image-host", "7d/example.png", UPLOADER_IP,
                         uploadedAt, uploadedAt.plusDays(7), 7, "image/png", PNG.length));
             }
             try (var rows = sql.executeQuery("SELECT * FROM image_host_uploads")) {
                 assertThat(rows.next()).isTrue();
-                assertThat(rows.getString("object_name")).isEqualTo("image-host/7d/example.png");
+                assertThat(rows.getString("object_name")).isEqualTo("7d/example.png");
                 assertThat(rows.getString("uploader_ip")).isEqualTo(UPLOADER_IP);
                 assertThat(rows.getObject("uploaded_at", LocalDateTime.class)).isEqualTo(uploadedAt);
                 assertThat(rows.getObject("expires_at", LocalDateTime.class)).isEqualTo(uploadedAt.plusDays(7));
