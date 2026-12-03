@@ -36,6 +36,12 @@ public class BlogServiceImpl implements BlogService {
         return blogMapper.getBlogDateMenu();
     }
 
+    @Override
+    @Cacheable("blog_pinned")
+    public List<BlogDateListDto> selectPinnedBlogs() {
+        return blogMapper.getPinnedBlogs();
+    }
+
     /**
      * 根据归档月份查询该月内的博客列表。
      *
@@ -125,6 +131,7 @@ public class BlogServiceImpl implements BlogService {
      */
     @Override
     @Caching(evict = {
+            @CacheEvict(value = "blog_pinned", allEntries = true),
             @CacheEvict(value = "blog_date_menu", allEntries = true),
             @CacheEvict(value = "blog_date_list", allEntries = true),
             @CacheEvict(value = "blog_tag_list", allEntries = true),
@@ -144,6 +151,7 @@ public class BlogServiceImpl implements BlogService {
      */
     @Override
     @Caching(evict = {
+            @CacheEvict(value = "blog_pinned", allEntries = true),
             @CacheEvict(value = "blog_date_menu", allEntries = true),
             @CacheEvict(value = "blog_date_list", allEntries = true),
             @CacheEvict(value = "blog_tag_list", allEntries = true),
@@ -163,6 +171,7 @@ public class BlogServiceImpl implements BlogService {
      */
     @Override
     @Caching(evict = {
+            @CacheEvict(value = "blog_pinned", allEntries = true),
             @CacheEvict(value = "blog_date_menu", allEntries = true),
             @CacheEvict(value = "blog_date_list", allEntries = true),
             @CacheEvict(value = "blog_tag_list", allEntries = true),

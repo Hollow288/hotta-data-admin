@@ -6,6 +6,17 @@
 
 <mapper namespace="com.hollow.build.blog.BlogMapper">
 
+    <sql id="blogListColumns">
+        blog_id, title, summary, tags, created_at, pinned
+    </sql>
+
+    <select id="getPinnedBlogs" resultType="com.hollow.build.blog.BlogDateListDto">
+        SELECT <include refid="blogListColumns"/>
+        FROM blog_posts
+        WHERE del_flag = '0' AND pinned = TRUE
+        ORDER BY created_at DESC, blog_id DESC
+    </select>
+
     <!-- 统计总数 -->
     <select id="getBlogDateMenu" resultType="com.hollow.build.blog.BlogDateMenuDto">
         SELECT DATE_FORMAT(created_at, '%Y-%m') AS `year_month`, COUNT(*) AS count
@@ -26,12 +37,7 @@
 
 
     <select id="getBlogDateListByDate" resultType="com.hollow.build.blog.BlogDateListDto">
-        SELECT
-        blog_id,
-        title,
-        summary,
-        tags,
-        created_at
+        SELECT <include refid="blogListColumns"/>
         FROM blog_posts
         WHERE del_flag = '0'
         <!-- 核心修改：使用范围查询代替函数计算 -->
@@ -43,12 +49,7 @@
     </select>
 
     <select id="getBlogDateListByTag" resultType="com.hollow.build.blog.BlogDateListDto">
-        SELECT
-        blog_id,
-        title,
-        summary,
-        tags,
-        created_at
+        SELECT <include refid="blogListColumns"/>
         FROM blog_posts
         WHERE del_flag = '0'
         AND FIND_IN_SET(#{tag}, tags);
@@ -85,7 +86,8 @@
                     )
                 ELSE summary
                 END AS summary,
-            created_at
+            created_at,
+            pinned
         FROM blog_posts
         WHERE del_flag = '0'
            AND MATCH(title, content) AGAINST(#{keyWord} IN BOOLEAN MODE);
@@ -102,7 +104,7 @@
 
 
     <select id="getBlogInfoByPage" resultType="com.hollow.build.blog.BlogDateListDto">
-        SELECT * FROM blog_posts b
+        SELECT <include refid="blogListColumns"/> FROM blog_posts b
         WHERE del_flag = '0'
         <if test="searchName != null and searchName != ''">
             and b.title like concat('%',#{searchName},'%')
@@ -113,9 +115,9 @@
 
     <insert id="addBlogPost" parameterType="com.hollow.build.blog.BlogPost" useGeneratedKeys="true" keyProperty="blogId">
         INSERT INTO blog_posts
-        (title, summary, content, tags, created_at)
+        (title, summary, content, tags, created_at, pinned)
         VALUES
-            (#{title}, #{summary}, #{content}, #{tags}, NOW())
+            (#{title}, #{summary}, #{content}, #{tags}, NOW(), COALESCE(#{pinned,jdbcType=BOOLEAN}, FALSE))
     </insert>
 
 
@@ -125,7 +127,8 @@
             title = #{blogPost.title},
             summary = #{blogPost.summary},
             content = #{blogPost.content},
-            tags = #{blogPost.tags}
+            tags = #{blogPost.tags},
+            pinned = COALESCE(#{blogPost.pinned,jdbcType=BOOLEAN}, pinned)
         WHERE blog_id = #{blogId}
     </update>
 

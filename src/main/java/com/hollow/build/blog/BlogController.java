@@ -41,6 +41,14 @@ public class BlogController {
         return ApiResponse.success(BlogService.selectBlogDateMenu());
     }
 
+    @GetMapping("/pinned")
+    @Operation(summary = "查询置顶博客列表")
+    @BypassRateLimit
+    @PublicEndpoint
+    public ApiResponse<List<BlogDateListDto>> selectPinnedBlogs() {
+        return ApiResponse.success(BlogService.selectPinnedBlogs());
+    }
+
     /**
      * 查询所有博客标签
      *

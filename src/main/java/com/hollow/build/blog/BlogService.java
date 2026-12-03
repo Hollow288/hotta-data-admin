@@ -17,6 +17,8 @@ public interface BlogService {
      */
     List<BlogDateMenuDto> selectBlogDateMenu();
 
+    List<BlogDateListDto> selectPinnedBlogs();
+
     /**
      * 根据日期查询博客文章列表
      *

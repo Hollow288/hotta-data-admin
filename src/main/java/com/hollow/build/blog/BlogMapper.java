@@ -18,6 +18,8 @@ public interface BlogMapper {
      */
     List<BlogDateMenuDto> getBlogDateMenu();
 
+    List<BlogDateListDto> getPinnedBlogs();
+
     /**
      * 根据日期范围查询博客列表。
      *
