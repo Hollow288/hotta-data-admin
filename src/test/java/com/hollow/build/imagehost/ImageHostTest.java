@@ -2,7 +2,7 @@ package com.hollow.build.imagehost;
 
 import com.hollow.build.auth.config.TokenConfigurationProperties;
 import com.hollow.build.auth.util.LoginAttemptService;
-import com.hollow.build.common.context.RequestContextFilter;
+import com.hollow.build.common.context.TraceContextFilter;
 import com.hollow.build.config.MinioConfigurationProperties;
 import com.hollow.build.utils.MinioUtil;
 import com.hollow.build.utils.RedisUtil;
@@ -60,7 +60,7 @@ class ImageHostTest {
     void setUp() {
         when(quota.currentClientIp()).thenReturn(UPLOADER_IP);
         mvc = MockMvcBuilders.standaloneSetup(new ImageHostController(quota, storage))
-                .addFilters(new RequestContextFilter(), new ImageHostRequestFilter()).build();
+                .addFilters(new TraceContextFilter(), new ImageHostRequestFilter()).build();
     }
 
     @Test
@@ -98,7 +98,7 @@ class ImageHostTest {
     void ipResolutionUsesSharedClientIpExtractor() throws Exception {
         var loginAttemptService = new LoginAttemptService(mock(RedisUtil.class), new TokenConfigurationProperties());
         var limiter = new ImageHostQuota(mock(StringRedisTemplate.class));
-        var filter = new RequestContextFilter();
+        var filter = new TraceContextFilter();
 
         var directRequest = new MockHttpServletRequest();
         directRequest.setRemoteAddr("198.51.100.40");

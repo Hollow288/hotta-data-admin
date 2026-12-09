@@ -20,9 +20,9 @@ import java.util.regex.Pattern;
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
-public class RequestContextFilter extends OncePerRequestFilter {
+public class TraceContextFilter extends OncePerRequestFilter {
 
-    static final String REQUEST_CONTEXT_ATTR = RequestContextFilter.class.getName() + ".CONTEXT";
+    static final String REQUEST_CONTEXT_ATTR = TraceContextFilter.class.getName() + ".CONTEXT";
 
     /** 校验外部传入的 X-Request-Id，防止超长内容或换行符日志注入 */
     private static final Pattern SAFE_REQUEST_ID = Pattern.compile("^[A-Za-z0-9._:-]{1,64}$");

@@ -10,6 +10,10 @@ import org.apache.logging.log4j.util.SortedArrayStringMap;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.autoconfigure.task.TaskExecutionAutoConfiguration;
+import org.springframework.boot.autoconfigure.web.servlet.WebMvcAutoConfiguration;
+import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -53,7 +57,7 @@ class RequestContextPropagationTest {
 
     @Test
     void filterPopulatesContextAndEchoesSafeHeaderAndCleansUpAfterChain() throws Exception {
-        RequestContextFilter filter = new RequestContextFilter();
+        TraceContextFilter filter = new TraceContextFilter();
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/agent/ask");
         request.addHeader("X-Request-Id", "trace-abc_123");
         request.addHeader("X-Forwarded-For", "198.51.100.8, 10.0.0.1");
@@ -80,7 +84,7 @@ class RequestContextPropagationTest {
 
     @Test
     void filterRejectsUnsafeIncomingRequestIdAndGeneratesCleanId() throws Exception {
-        RequestContextFilter filter = new RequestContextFilter();
+        TraceContextFilter filter = new TraceContextFilter();
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/fund/list");
         request.addHeader("X-Request-Id", "malicious\r\nFAKE-LOG");
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -145,5 +149,24 @@ class RequestContextPropagationTest {
                 .setMessage(new SimpleMessage("应用启动完成"))
                 .build());
         assertThat(formattedWithoutTrace).doesNotContain("[]").contains("c.h.b.HottaDataAdminApplication");
+    }
+
+    @Test
+    void traceContextFilterAndAsyncConfigCoexistWithSpringBootWebMvcAutoConfiguration() {
+        new WebApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(
+                        WebMvcAutoConfiguration.class,
+                        TaskExecutionAutoConfiguration.class
+                ))
+                .withUserConfiguration(TraceContextFilter.class, AsyncConfig.class)
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).hasBean("traceContextFilter");
+                    assertThat(context).hasBean("requestContextFilter");
+                    assertThat(context).hasBean("taskExecutor");
+                    assertThat(context.getBean("traceContextFilter")).isInstanceOf(TraceContextFilter.class);
+                    assertThat(context.getBean("requestContextFilter"))
+                            .isInstanceOf(org.springframework.web.filter.RequestContextFilter.class);
+                });
     }
 }
