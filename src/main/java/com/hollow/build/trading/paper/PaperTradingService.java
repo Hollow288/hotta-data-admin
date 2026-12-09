@@ -1,6 +1,7 @@
 package com.hollow.build.trading.paper;
 
 import com.hollow.build.agent.trading.TradingAgent;
+import com.hollow.build.common.context.RequestContextHolder;
 import com.hollow.build.trading.config.TradingProperties;
 import com.hollow.build.trading.market.BybitMarketClient;
 import com.hollow.build.trading.market.BybitMarketException;
@@ -68,7 +69,7 @@ public class PaperTradingService {
         return ledger.equitySamples(ownerId, accountId, limit);
     }
 
-    public Run runOnce(long ownerId, String accountId, String idempotencyKey, String clientIp) {
+    public Run runOnce(long ownerId, String accountId, String idempotencyKey) {
         if (idempotencyKey == null || !idempotencyKey.matches("[A-Za-z0-9][A-Za-z0-9._:-]{0,63}")) {
             throw new IllegalArgumentException("idempotencyKey 必填，最多 64 位，使用字母数字及 . _ : -");
         }
@@ -76,6 +77,12 @@ public class PaperTradingService {
         if (!reservation.created()) return reservation.run();
         Run run = reservation.run();
         Account account = reservation.account();
+        try (var ignored = RequestContextHolder.withRequestId(run.runId())) {
+            return executeRun(ownerId, accountId, run, account);
+        }
+    }
+
+    private Run executeRun(long ownerId, String accountId, Run run, Account account) {
         TradingAgent.DecisionOutcome outcome;
         SpotTicker executionTicker = null;
         SpotInstrument executionInstrument = null;
@@ -93,7 +100,7 @@ public class PaperTradingService {
                     .map(r -> new RunSummary(r.runId(), r.status(), r.decision(), r.fill(), r.error(), r.completedAtEpochMillis())).toList();
             DecisionContext context = new DecisionContext(before, account.rules(), recent,
                     "仅模拟。选择一条 BUY/SELL/HOLD；含费用预算不能超过现金，不得追加本金。maxTradesPerDay 只限制买入；SELL 减仓豁免次数。持仓 plan 为持续有效的建仓记忆，不因 recentRuns 滚动失效。");
-            outcome = agent.decide(context, run.runId(), clientIp);
+            outcome = agent.decide(context);
         } catch (Exception e) {
             List<String> trace = e instanceof TradingAgent.DecisionFailure failure ? failure.debugTrace() : List.of();
             return failure(ownerId, accountId, run.runId(), null, trace, e);

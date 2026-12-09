@@ -2,6 +2,7 @@ package com.hollow.build.imagehost;
 
 import com.hollow.build.auth.config.TokenConfigurationProperties;
 import com.hollow.build.auth.util.LoginAttemptService;
+import com.hollow.build.common.context.RequestContextFilter;
 import com.hollow.build.config.MinioConfigurationProperties;
 import com.hollow.build.utils.MinioUtil;
 import com.hollow.build.utils.RedisUtil;
@@ -57,9 +58,9 @@ class ImageHostTest {
 
     @BeforeEach
     void setUp() {
-        when(quota.clientIp(any())).thenReturn(UPLOADER_IP);
+        when(quota.currentClientIp()).thenReturn(UPLOADER_IP);
         mvc = MockMvcBuilders.standaloneSetup(new ImageHostController(quota, storage))
-                .addFilters(new ImageHostRequestFilter()).build();
+                .addFilters(new RequestContextFilter(), new ImageHostRequestFilter()).build();
     }
 
     @Test
@@ -94,18 +95,23 @@ class ImageHostTest {
     }
 
     @Test
-    void ipResolutionUsesSharedClientIpExtractor() {
+    void ipResolutionUsesSharedClientIpExtractor() throws Exception {
         var loginAttemptService = new LoginAttemptService(mock(RedisUtil.class), new TokenConfigurationProperties());
-        var limiter = new ImageHostQuota(mock(StringRedisTemplate.class), loginAttemptService);
+        var limiter = new ImageHostQuota(mock(StringRedisTemplate.class));
+        var filter = new RequestContextFilter();
 
         var directRequest = new MockHttpServletRequest();
         directRequest.setRemoteAddr("198.51.100.40");
-        assertThat(limiter.clientIp(directRequest)).isEqualTo("198.51.100.40");
+        assertThat(loginAttemptService.getClientIP(directRequest)).isEqualTo("198.51.100.40");
+        filter.doFilter(directRequest, new org.springframework.mock.web.MockHttpServletResponse(),
+                (req, res) -> assertThat(limiter.currentClientIp()).isEqualTo("198.51.100.40"));
 
         var proxiedRequest = new MockHttpServletRequest();
         proxiedRequest.setRemoteAddr("172.19.0.4");
         proxiedRequest.addHeader("X-Forwarded-For", "2001:db8:2::7, 172.19.0.1");
-        assertThat(limiter.clientIp(proxiedRequest)).isEqualTo("2001:db8:2::7");
+        assertThat(loginAttemptService.getClientIP(proxiedRequest)).isEqualTo("2001:db8:2::7");
+        filter.doFilter(proxiedRequest, new org.springframework.mock.web.MockHttpServletResponse(),
+                (req, res) -> assertThat(limiter.currentClientIp()).isEqualTo("2001:db8:2::7"));
     }
 
     @Test

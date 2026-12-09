@@ -98,12 +98,13 @@ public class SecurityConfiguration {
 		final var corsConfiguration = new CorsConfiguration();
 		corsConfiguration.setAllowedOrigins(List.of("*"));
 		corsConfiguration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-		corsConfiguration.setAllowedHeaders(List.of("Authorization", "Origin", "Content-Type", "Accept", "X-API-KEY", "X-FUND-TOKEN"));
+		corsConfiguration.setAllowedHeaders(List.of("Authorization", "Origin", "Content-Type", "Accept", "X-API-KEY", "X-FUND-TOKEN", "X-Request-Id"));
 		corsConfiguration.setExposedHeaders(List.of(
 				"Content-Type",
 				"Content-Disposition",
 				"X-Rate-Limit-Retry-After-Seconds",
-				"X-Rate-Limit-Remaining"
+				"X-Rate-Limit-Remaining",
+				"X-Request-Id"
 		));
 
 		final var corsConfigurationSource = new UrlBasedCorsConfigurationSource();

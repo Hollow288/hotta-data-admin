@@ -7,6 +7,7 @@ import com.hollow.build.ai.client.openai.OpenAiChatClient;
 import com.hollow.build.ai.client.openai.OpenAiImageClient;
 import com.hollow.build.ai.client.openai.OpenAiImageResult;
 import com.hollow.build.common.ApiResponse;
+import com.hollow.build.common.context.ContextPropagatingTaskDecorator;
 import com.hollow.build.common.enums.GlobalErrorCodeConstants;
 import com.hollow.build.ai.config.AiConfigurationProperties;
 import com.hollow.build.ai.dto.ChatForm;
@@ -17,6 +18,9 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.TypeReference;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.task.support.TaskExecutorAdapter;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -27,6 +31,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 
 /**
  * AI 聊天服务实现类，提供文本对话、图像生成、聊天记录管理及流式对话等功能。
@@ -44,16 +50,33 @@ public class AiChatServiceImpl implements AiChatService {
     // 原 Gemini 注入保留作回切参考：private final GeminiImageClient geminiImageClient;
     private final AiConfigurationProperties aiConfigurationProperties;
     private final RedisUtil redisUtil;
+    private final Executor taskExecutor;
 
+    @Autowired
     public AiChatServiceImpl(OpenAiChatClient openAiChatClient,
                              OpenAiImageClient openAiImageClient,
                              AiConfigurationProperties aiConfigurationProperties,
-                             RedisUtil redisUtil) {
+                             RedisUtil redisUtil,
+                             @Qualifier("taskExecutor") Executor taskExecutor) {
         this.openAiChatClient = openAiChatClient;
         this.openAiImageClient = openAiImageClient;
         // 原 Gemini 注入保留作回切参考：this.geminiImageClient = geminiImageClient;
         this.aiConfigurationProperties = aiConfigurationProperties;
         this.redisUtil = redisUtil;
+        this.taskExecutor = taskExecutor;
+    }
+
+    public AiChatServiceImpl(OpenAiChatClient openAiChatClient,
+                             OpenAiImageClient openAiImageClient,
+                             AiConfigurationProperties aiConfigurationProperties,
+                             RedisUtil redisUtil) {
+        this(openAiChatClient, openAiImageClient, aiConfigurationProperties, redisUtil, defaultVirtualExecutor());
+    }
+
+    private static Executor defaultVirtualExecutor() {
+        TaskExecutorAdapter adapter = new TaskExecutorAdapter(Executors.newVirtualThreadPerTaskExecutor());
+        adapter.setTaskDecorator(new ContextPropagatingTaskDecorator());
+        return adapter;
     }
 
     /**
@@ -260,9 +283,10 @@ public class AiChatServiceImpl implements AiChatService {
 
                 emitter.complete();
             } catch (Exception e) {
+                log.error("AI 流式调用处理异常", e);
                 emitter.completeWithError(e);
             }
-        });
+        }, taskExecutor);
 
         return emitter;
     }

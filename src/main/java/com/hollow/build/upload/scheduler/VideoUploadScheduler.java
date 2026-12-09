@@ -1,5 +1,7 @@
 package com.hollow.build.upload.scheduler;
 
+import com.hollow.build.common.context.RequestContext;
+import com.hollow.build.common.context.RequestContextHolder;
 import com.hollow.build.upload.config.GoogleDriveConfigurationProperties;
 import com.hollow.build.upload.util.GoogleDriveUtil;
 import lombok.RequiredArgsConstructor;
@@ -39,6 +41,12 @@ public class VideoUploadScheduler {
      */
     @Scheduled(cron = "${com.hollow.google-drive.cron:0 */5 * * * ?}")
     public void scanAndUploadVideos() {
+        try (var ignored = RequestContextHolder.open(RequestContext.forScheduler("video-upload"))) {
+            doScanAndUploadVideos();
+        }
+    }
+
+    private void doScanAndUploadVideos() {
         Path watchDir = Paths.get(properties.getWatchDir());
         if (!Files.exists(watchDir) || !Files.isDirectory(watchDir)) {
             log.warn("监控目录不存在或不是目录: {}", watchDir);

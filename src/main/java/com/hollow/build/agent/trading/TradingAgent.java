@@ -63,8 +63,8 @@ public class TradingAgent extends AbstractAgent {
     }
 
     /** 由实验服务直接调用，不经聊天 Router；提示词和上下文都是本次请求独有的局部变量。 */
-    public DecisionOutcome decide(DecisionContext context, String requestId, String clientIp) throws Exception {
-        AgentResult result = askWithSystemPrompt(JSON.toJSONString(context), requestId, clientIp, DECISION_PROMPT);
+    public DecisionOutcome decide(DecisionContext context) throws Exception {
+        AgentResult result = askWithSystemPrompt(JSON.toJSONString(context), DECISION_PROMPT);
         try {
             return new DecisionOutcome(TradeDecision.parse(result.answerText()), List.copyOf(result.debugTrace()));
         } catch (IllegalArgumentException e) {

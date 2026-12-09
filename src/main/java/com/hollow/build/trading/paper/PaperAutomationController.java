@@ -1,11 +1,9 @@
 package com.hollow.build.trading.paper;
 
 import com.hollow.build.auth.util.AuthenticatedUserIdProvider;
-import com.hollow.build.auth.util.LoginAttemptService;
 import com.hollow.build.common.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -25,7 +23,6 @@ public class PaperAutomationController {
     private final PaperAutomationService automation;
     private final PaperDailyReportService reports;
     private final AuthenticatedUserIdProvider users;
-    private final LoginAttemptService login;
 
     public record ConfigureAutomation(Boolean enabled, String dailyRunTime) {}
 
@@ -43,9 +40,8 @@ public class PaperAutomationController {
     @PostMapping("/automation/run-today")
     @Operation(summary = "立即验收今天的自动流程，与定时触发共享幂等记录，不受配置时间限制")
     public ApiResponse<AutomationResult> runToday(@PathVariable String accountId,
-                                                  @RequestParam(defaultValue = "false") boolean debug,
-                                                  HttpServletRequest request) {
-        AutomationResult result = automation.runToday(owner(), accountId, login.getClientIP(request));
+                                                  @RequestParam(defaultValue = "false") boolean debug) {
+        AutomationResult result = automation.runToday(owner(), accountId);
         return ApiResponse.success(new AutomationResult(PaperTradingController.view(result.run(), debug), result.report()));
     }
 

@@ -1,5 +1,7 @@
 package com.hollow.build.fund.scheduler;
 
+import com.hollow.build.common.context.RequestContext;
+import com.hollow.build.common.context.RequestContextHolder;
 import com.hollow.build.fund.FundService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,8 +26,10 @@ public class FundNavScheduler {
      */
     @Scheduled(cron = "${com.hollow.fund.nav-sync-cron:0 30 23 * * ?}")
     public void syncNightly() {
-        log.info("[基金定时] 每晚净值拉取开始");
-        fundService.syncAllLatest();
+        try (var ignored = RequestContextHolder.open(RequestContext.forScheduler("fund-nightly"))) {
+            log.info("[基金定时] 每晚净值拉取开始");
+            fundService.syncAllLatest();
+        }
     }
 
     /**
@@ -33,7 +37,9 @@ public class FundNavScheduler {
      */
     @Scheduled(cron = "${com.hollow.fund.nav-backup-cron:0 30 5 * * ?}")
     public void syncBackup() {
-        log.info("[基金定时] 凌晨兜底净值拉取开始");
-        fundService.syncAllLatest();
+        try (var ignored = RequestContextHolder.open(RequestContext.forScheduler("fund-backup"))) {
+            log.info("[基金定时] 凌晨兜底净值拉取开始");
+            fundService.syncAllLatest();
+        }
     }
 }

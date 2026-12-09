@@ -1,5 +1,7 @@
 package com.hollow.build.trading.paper;
 
+import com.hollow.build.common.context.RequestContext;
+import com.hollow.build.common.context.RequestContextHolder;
 import com.hollow.build.trading.config.TradingProperties;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
@@ -50,7 +52,7 @@ public class PaperProtectionScheduler {
 
     public void tick() {
         if (!properties.getPaper().isProtectionEnabled() || !running.compareAndSet(false, true)) return;
-        try {
+        try (var ignored = RequestContextHolder.open(RequestContext.forScheduler("paper-protect"))) {
             int batch = properties.getPaper().getProtectionBatchSize();
             var accounts = jdbc.query("""
                     SELECT DISTINCT a.owner_id,a.account_id FROM trading_paper_account a

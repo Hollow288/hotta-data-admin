@@ -1,31 +1,33 @@
 package com.hollow.build.config;
 
+import com.hollow.build.common.context.ContextPropagatingTaskDecorator;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.support.TaskExecutorAdapter;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.web.servlet.config.annotation.AsyncSupportConfigurer;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
 /**
- * 异步任务配置类，启用虚拟线程池并配置异步支持
+ * 异步任务配置类，启用虚拟线程池并配置上下文（RequestContext / MDC）跨线程透传
  */
 @Configuration
 @EnableAsync
 public class AsyncConfig implements WebMvcConfigurer {
 
     /**
-     * 创建基于虚拟线程的任务执行器
+     * 创建基于虚拟线程且自动透传 {@code RequestContext} 与 {@code MDC} 的任务执行器
      *
      * @return 虚拟线程任务执行器
      */
-    @Bean
-    public Executor taskExecutor() {
-        // 虚拟线程池
-        return Executors.newVirtualThreadPerTaskExecutor();
+    @Bean("taskExecutor")
+    public AsyncTaskExecutor taskExecutor() {
+        TaskExecutorAdapter adapter = new TaskExecutorAdapter(Executors.newVirtualThreadPerTaskExecutor());
+        adapter.setTaskDecorator(new ContextPropagatingTaskDecorator());
+        return adapter;
     }
 
     /**
@@ -35,8 +37,7 @@ public class AsyncConfig implements WebMvcConfigurer {
      */
     @Override
     public void configureAsyncSupport(AsyncSupportConfigurer configurer) {
-        // 使用 TaskExecutorAdapter 包装一下，因为接口类型不匹配
-        configurer.setTaskExecutor(new TaskExecutorAdapter(taskExecutor()));
+        configurer.setTaskExecutor(taskExecutor());
         configurer.setDefaultTimeout(60_000); // 设置超时
     }
 }

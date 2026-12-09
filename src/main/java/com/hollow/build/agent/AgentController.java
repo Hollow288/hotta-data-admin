@@ -6,12 +6,12 @@ import com.hollow.build.agent.database.DatabaseAgent;
 import com.hollow.build.agent.dto.AgentRequest;
 import com.hollow.build.agent.dto.AgentResponse;
 import com.hollow.build.agent.router.AgentRouter;
-import com.hollow.build.common.ApiResponse;
 import com.hollow.build.auth.config.PublicEndpoint;
-import com.hollow.build.auth.util.LoginAttemptService;
+import com.hollow.build.common.ApiResponse;
+import com.hollow.build.common.context.RequestContext;
+import com.hollow.build.common.context.RequestContextHolder;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.UUID;
+import java.util.concurrent.Callable;
 
 /**
  * Agent HTTP 入口。
@@ -40,31 +40,22 @@ public class AgentController {
     private final AgentRouter agentRouter;
     private final DatabaseAgent databaseAgent;
     private final AliasAgent aliasAgent;
-    private final LoginAttemptService loginAttemptService;
 
     @PostMapping("/ask")
     @PublicEndpoint
     @Operation(summary = "向 Agent 提问（自动路由）",
             description = "router 先用一次 function calling 判定派给哪个 agent；不支持的问题返回 400")
     public ApiResponse<AgentResponse> ask(@RequestBody AgentRequest req,
-                                          @RequestParam(defaultValue = "false") boolean debug,
-                                          HttpServletRequest httpRequest) throws Exception {
-        String requestId = newRequestId();
-        String clientIp = loginAttemptService.getClientIP(httpRequest);
-        AbstractAgent.AgentResult result = agentRouter.route(req.getMessage(), requestId, clientIp);
-        return ApiResponse.success(toResponse(requestId, result, debug));
+                                          @RequestParam(defaultValue = "false") boolean debug) throws Exception {
+        return ApiResponse.success(executeWithContext(() -> agentRouter.route(req.getMessage()), debug));
     }
 
     @PostMapping("/database")
     @PublicEndpoint
     @Operation(summary = "直连数据库 Agent（跳过路由）")
     public ApiResponse<AgentResponse> askDatabase(@RequestBody AgentRequest req,
-                                                  @RequestParam(defaultValue = "false") boolean debug,
-                                                  HttpServletRequest httpRequest) throws Exception {
-        String requestId = newRequestId();
-        AbstractAgent.AgentResult result = databaseAgent.ask(
-                req.getMessage(), requestId, loginAttemptService.getClientIP(httpRequest));
-        return ApiResponse.success(toResponse(requestId, result, debug));
+                                                  @RequestParam(defaultValue = "false") boolean debug) throws Exception {
+        return ApiResponse.success(executeWithContext(() -> databaseAgent.ask(req.getMessage()), debug));
     }
 
     @PostMapping("/alias")
@@ -72,16 +63,18 @@ public class AgentController {
     @Operation(summary = "直连别名 Agent（跳过路由）",
             description = "answerData 返回 {\"type\":\"武器|意志|源器\",\"value\":\"正式名\"}")
     public ApiResponse<AgentResponse> askAlias(@RequestBody AgentRequest req,
-                                               @RequestParam(defaultValue = "false") boolean debug,
-                                               HttpServletRequest httpRequest) throws Exception {
-        String requestId = newRequestId();
-        AbstractAgent.AgentResult result = aliasAgent.ask(
-                req.getMessage(), requestId, loginAttemptService.getClientIP(httpRequest));
-        return ApiResponse.success(toResponse(requestId, result, debug));
+                                               @RequestParam(defaultValue = "false") boolean debug) throws Exception {
+        return ApiResponse.success(executeWithContext(() -> aliasAgent.ask(req.getMessage()), debug));
     }
 
-    private static String newRequestId() {
-        return UUID.randomUUID().toString().replace("-", "");
+    private static AgentResponse executeWithContext(Callable<AbstractAgent.AgentResult> action, boolean debug) throws Exception {
+        if (RequestContextHolder.get() != null) {
+            return toResponse(RequestContextHolder.getRequestId(), action.call(), debug);
+        }
+        RequestContext fallback = RequestContext.forHttp(null, null);
+        try (var ignored = RequestContextHolder.open(fallback)) {
+            return toResponse(fallback.requestId(), action.call(), debug);
+        }
     }
 
     private static AgentResponse toResponse(String requestId, AbstractAgent.AgentResult result, boolean debug) {

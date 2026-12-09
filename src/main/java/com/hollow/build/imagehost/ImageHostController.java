@@ -33,8 +33,8 @@ public class ImageHostController {
     @PublicEndpoint
     @BypassRateLimit
     @GetMapping("/quota")
-    public ResponseEntity<ApiResponse<ImageHostQuota.Quota>> getQuota(HttpServletRequest request) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.success(quota.current(request)));
+    public ResponseEntity<ApiResponse<ImageHostQuota.Quota>> getQuota() {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.success(quota.current()));
     }
 
     @PublicEndpoint
@@ -45,7 +45,7 @@ public class ImageHostController {
         if (!ImageHostStorage.RETENTION_DAYS.contains(days)) {
             return reject(HttpStatus.BAD_REQUEST, "请选择保留 7、15 或 30 天");
         }
-        String uploaderIp = quota.clientIp(request);
+        String uploaderIp = quota.currentClientIp();
         ImageHostQuota.Quota remaining = quota.takeUpload(uploaderIp);
         if (remaining == null) {
             return reject(HttpStatus.TOO_MANY_REQUESTS, "此 IP 今天的 20 次上传额度已用完");

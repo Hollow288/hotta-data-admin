@@ -1,17 +1,15 @@
 package com.hollow.build.trading.paper;
 
 import com.hollow.build.auth.util.AuthenticatedUserIdProvider;
-import com.hollow.build.auth.util.LoginAttemptService;
 import com.hollow.build.common.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
-import org.springframework.http.converter.HttpMessageNotReadableException;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -26,7 +24,6 @@ import static com.hollow.build.trading.paper.PaperModels.*;
 public class PaperTradingController {
     private final PaperTradingService service;
     private final AuthenticatedUserIdProvider users;
-    private final LoginAttemptService login;
     private final PaperProtectionService protection;
 
     public record CreateAccount(String name, BigDecimal initialCashUsdt) {}
@@ -77,8 +74,8 @@ public class PaperTradingController {
     @PostMapping("/{accountId}/runs")
     @Operation(summary = "手动触发一次完整实验；重试必须沿用同一 idempotencyKey")
     public ApiResponse<Run> run(@PathVariable String accountId, @RequestBody RunRequest request,
-                               @RequestParam(defaultValue = "false") boolean debug, HttpServletRequest servletRequest) {
-        return ApiResponse.success(view(service.runOnce(owner(), accountId, request.idempotencyKey(), login.getClientIP(servletRequest)), debug));
+                               @RequestParam(defaultValue = "false") boolean debug) {
+        return ApiResponse.success(view(service.runOnce(owner(), accountId, request.idempotencyKey()), debug));
     }
 
     @GetMapping("/{accountId}/runs")

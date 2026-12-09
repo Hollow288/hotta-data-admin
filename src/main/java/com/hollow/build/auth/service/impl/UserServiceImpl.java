@@ -1,6 +1,7 @@
 package com.hollow.build.auth.service.impl;
 
 import com.hollow.build.common.ApiResponse;
+import com.hollow.build.common.context.RequestContextHolder;
 import com.hollow.build.common.enums.GlobalErrorCodeConstants;
 import com.hollow.build.auth.dto.CustomUserDetails;
 import com.hollow.build.auth.dto.TokenSuccessResponseDto;
@@ -8,7 +9,6 @@ import com.hollow.build.auth.dto.UserLoginRequestDto;
 import com.hollow.build.auth.service.UserService;
 import com.hollow.build.auth.service.LocalTokenService;
 import com.hollow.build.auth.util.LoginAttemptService;
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -33,13 +33,12 @@ public class UserServiceImpl implements UserService {
 	 * 校验用户登录凭证，登录成功后生成访问令牌与刷新令牌。
 	 *
 	 * @param userLoginRequest 登录请求参数，包含用户名和密码
-	 * @param request HTTP 请求对象，用于获取客户端 IP
 	 * @return 包含令牌信息或错误信息的响应结果
 	 */
 	@Override
-	public ApiResponse<TokenSuccessResponseDto> login(UserLoginRequestDto userLoginRequest, HttpServletRequest request) {
+	public ApiResponse<TokenSuccessResponseDto> login(UserLoginRequestDto userLoginRequest) {
 
-		String ip = loginAttemptService.getClientIP(request);
+		String ip = RequestContextHolder.getClientIp();
 
 		if (loginAttemptService.isBlocked(userLoginRequest.getPreferredUsername(), ip)) {
 			return new ApiResponse<>(GlobalErrorCodeConstants.TOO_MANY_REQUESTS.getCode(),

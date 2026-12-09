@@ -1,5 +1,7 @@
 package com.hollow.build.trading.paper;
 
+import com.hollow.build.common.context.RequestContext;
+import com.hollow.build.common.context.RequestContextHolder;
 import com.hollow.build.trading.config.TradingProperties;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
@@ -50,11 +52,11 @@ public class PaperTradingScheduler {
 
     public void tick() {
         if (!properties.getPaper().isSchedulerEnabled() || !running.compareAndSet(false, true)) return;
-        try {
+        try (var ignored = RequestContextHolder.open(RequestContext.forScheduler("paper-tick"))) {
             var due = store.due(Clock.systemUTC().millis(), properties.getPaper().getSchedulerBatchSize());
             for (var account : due) {
                 if (Thread.currentThread().isInterrupted()) break;
-                try {
+                try (var runScope = RequestContextHolder.open(RequestContext.forScheduler("paper-auto"))) {
                     automation.runDue(account);
                 } catch (PaperTradingException error) {
                     log.warn("模拟自动实验暂未完成：account={}，code={}，reason={}", account.accountId(), error.getCode(), error.getMessage());

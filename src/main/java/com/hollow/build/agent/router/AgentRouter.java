@@ -14,6 +14,8 @@ import com.hollow.build.ai.client.openai.ChatRequest;
 import com.hollow.build.ai.client.openai.ChatResult;
 import com.hollow.build.ai.client.openai.ChatTools;
 import com.hollow.build.ai.client.openai.OpenAiChatClient;
+import com.hollow.build.common.context.RequestContext;
+import com.hollow.build.common.context.RequestContextHolder;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -60,14 +62,24 @@ public class AgentRouter {
         log.info("AgentRouter 已识别 {} 个 agent: {}", agentsByName.size(), agentsByName.keySet());
     }
 
-    /** 路由 + 派发。 */
-    public AbstractAgent.AgentResult route(String userMessage, String requestId, String clientIp) throws Exception {
+    /** 路由 + 派发；requestId 与 clientIp 自动从 {@link RequestContextHolder} 读取。 */
+    public AbstractAgent.AgentResult route(String userMessage) throws Exception {
+        if (RequestContextHolder.get() == null) {
+            try (var ignored = RequestContextHolder.open(RequestContext.forHttp(null, null))) {
+                return doRoute(userMessage);
+            }
+        }
+        return doRoute(userMessage);
+    }
+
+    private AbstractAgent.AgentResult doRoute(String userMessage) throws Exception {
         List<AbstractAgent> enabled = enabledAgents();
 
         if (enabled.isEmpty()) {
             throw new AgentUnsupportedException("没有任何 agent 处于开启状态");
         }
 
+        String requestId = RequestContextHolder.getOrCreateRequestId();
         RouteDecision decision = decide(userMessage, requestId, enabled);
         log.info("路由判定 requestId={} -> {} (conf={}, reason={})",
                 requestId, decision.target(), decision.confidence(), decision.reason());
@@ -81,17 +93,26 @@ public class AgentRouter {
             throw new IllegalStateException("路由目标不可用: " + decision.target());
         }
 
-        return target.ask(userMessage, requestId, clientIp);
+        return target.ask(userMessage);
     }
 
     /** 仅做判定，不派发。供测试 / 调试入口直接调用。 */
-    public RouteDecision decide(String userMessage, String requestId) {
+    public RouteDecision decide(String userMessage) {
+        if (RequestContextHolder.get() == null) {
+            try (var ignored = RequestContextHolder.open(RequestContext.forHttp(null, null))) {
+                return doDecide(userMessage);
+            }
+        }
+        return doDecide(userMessage);
+    }
+
+    private RouteDecision doDecide(String userMessage) {
         List<AbstractAgent> enabled = enabledAgents();
         if (enabled.isEmpty()) {
             return new RouteDecision(UNSUPPORTED_TARGET, 1.0, "没有任何 agent 处于开启状态");
         }
         try {
-            return decide(userMessage, requestId, enabled);
+            return decide(userMessage, RequestContextHolder.getOrCreateRequestId(), enabled);
         } catch (Exception e) {
             String reason = e.getMessage() == null ? e.toString() : e.getMessage();
             return new RouteDecision(UNSUPPORTED_TARGET, 0.0, "router_error:" + reason);

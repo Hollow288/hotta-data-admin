@@ -1,7 +1,6 @@
 package com.hollow.build.imagehost;
 
-import com.hollow.build.auth.util.LoginAttemptService;
-import jakarta.servlet.http.HttpServletRequest;
+import com.hollow.build.common.context.RequestContextHolder;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
@@ -28,10 +27,9 @@ public class ImageHostQuota {
             """, Long.class);
 
     private final StringRedisTemplate redis;
-    private final LoginAttemptService loginAttemptService;
 
-    public Quota current(HttpServletRequest request) {
-        Window window = window(clientIp(request));
+    public Quota current() {
+        Window window = window(currentClientIp());
         String used = redis.opsForValue().get(window.key());
         int remaining = used == null ? DAILY_LIMIT : DAILY_LIMIT - Integer.parseInt(used);
         return new Quota(DAILY_LIMIT, Math.max(0, remaining), window.resetAt());
@@ -53,8 +51,8 @@ public class ImageHostQuota {
                 date.plusDays(1).atStartOfDay(QUOTA_ZONE).toInstant());
     }
 
-    String clientIp(HttpServletRequest request) {
-        return loginAttemptService.getClientIP(request);
+    String currentClientIp() {
+        return RequestContextHolder.getClientIp();
     }
 
     private record Window(String key, Instant resetAt) {}

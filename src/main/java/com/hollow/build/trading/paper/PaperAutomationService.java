@@ -1,5 +1,7 @@
 package com.hollow.build.trading.paper;
 
+import com.hollow.build.common.context.RequestContext;
+import com.hollow.build.common.context.RequestContextHolder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -38,10 +40,10 @@ public class PaperAutomationService {
     }
 
     /** 用于立即验收自动流程；同一天与后台定时运行共享同一个幂等 key。 */
-    public AutomationResult runToday(long ownerId, String accountId, String ip) {
+    public AutomationResult runToday(long ownerId, String accountId) {
         Automation settings = store.get(ownerId, accountId);
         if (!settings.enabled()) throw new PaperTradingException(409, "该账户尚未开启自动实验，请先配置 automation.enabled=true");
-        return run(settings, ownerId, ip);
+        return run(settings, ownerId);
     }
 
     void runDue(DueAccount due) {
@@ -54,12 +56,18 @@ public class PaperAutomationService {
             store.deferUntilToday(due, localNow.toLocalDate(), now);
             return;
         }
-        run(current, due.ownerId(), "scheduler");
+        if (RequestContextHolder.get() == null) {
+            try (var ignored = RequestContextHolder.open(RequestContext.forScheduler("paper-auto"))) {
+                run(current, due.ownerId());
+            }
+            return;
+        }
+        run(current, due.ownerId());
     }
 
-    private AutomationResult run(Automation settings, long ownerId, String ip) {
+    private AutomationResult run(Automation settings, long ownerId) {
         LocalDate day = Instant.ofEpochMilli(clock.millis()).atZone(ZONE).toLocalDate();
-        var run = trading.runOnce(ownerId, settings.accountId(), "auto:" + day, ip);
+        var run = trading.runOnce(ownerId, settings.accountId(), "auto:" + day);
         if (run.status() == RunStatus.RUNNING) return new AutomationResult(run, null);
         DailyReport report = reports.generateToday(ownerId, settings.accountId());
         // 日报写入失败时不推进进度；下次重试只读取原成交，再生成日报，不再次调用模型或成交。

@@ -1,5 +1,7 @@
 package com.hollow.build.ocr.consumer;
 
+import com.hollow.build.common.context.RequestContext;
+import com.hollow.build.common.context.RequestContextHolder;
 import com.hollow.build.ocr.config.OcrConfigurationProperties;
 import com.hollow.build.config.RabbitMQConfig;
 import com.hollow.build.ocr.dto.OcrTaskDto;
@@ -80,6 +82,12 @@ public class OcrConsumer {
     @RabbitListener(queues = RabbitMQConfig.OCR_QUEUE)
     public void handleOcrTask(Map<String, Object> message) {
         String taskId = stringValue(message.get("taskId"));
+        try (var ignored = RequestContextHolder.open(RequestContext.forMq(taskId))) {
+            doHandleOcrTask(message, taskId);
+        }
+    }
+
+    private void doHandleOcrTask(Map<String, Object> message, String taskId) {
         String bucketName = stringValue(message.get("bucketName"));
         String objectName = stringValue(message.get("objectName"));
         String fileName = stringValue(message.get("fileName"));

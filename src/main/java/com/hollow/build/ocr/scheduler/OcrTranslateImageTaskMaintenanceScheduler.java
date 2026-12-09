@@ -1,5 +1,7 @@
 package com.hollow.build.ocr.scheduler;
 
+import com.hollow.build.common.context.RequestContext;
+import com.hollow.build.common.context.RequestContextHolder;
 import com.hollow.build.ocr.dto.OcrTranslateImageTaskDto;
 import com.hollow.build.ocr.service.OcrTranslateImageTaskStateService;
 import lombok.RequiredArgsConstructor;
@@ -19,20 +21,22 @@ public class OcrTranslateImageTaskMaintenanceScheduler {
 
     @Scheduled(fixedDelayString = "${com.hollow.ocr.pending-timeout-scan-interval-millis:60000}")
     public void markPendingTasksTimeout() {
-        for (String taskId : taskStateService.findAllTaskIds()) {
-            OcrTranslateImageTaskDto task = taskStateService.getTask(taskId);
-            if (task == null) {
-                taskStateService.removeFromActiveSet(taskId);
-                log.info("OCR 翻译标注任务记录已过期，已从活跃集合中清理: taskId={}", taskId);
-                continue;
-            }
+        try (var ignored = RequestContextHolder.open(RequestContext.forScheduler("ocr-trans-maint"))) {
+            for (String taskId : taskStateService.findAllTaskIds()) {
+                OcrTranslateImageTaskDto task = taskStateService.getTask(taskId);
+                if (task == null) {
+                    taskStateService.removeFromActiveSet(taskId);
+                    log.info("OCR 翻译标注任务记录已过期，已从活跃集合中清理: taskId={}", taskId);
+                    continue;
+                }
 
-            if (!taskStateService.isPendingTimedOut(task)) {
-                continue;
-            }
+                if (!taskStateService.isPendingTimedOut(task)) {
+                    continue;
+                }
 
-            taskStateService.markPendingTimeout(taskId);
-            log.warn("OCR 翻译标注任务排队超时，已自动标记失败: taskId={}", taskId);
+                taskStateService.markPendingTimeout(taskId);
+                log.warn("OCR 翻译标注任务排队超时，已自动标记失败: taskId={}", taskId);
+            }
         }
     }
 }

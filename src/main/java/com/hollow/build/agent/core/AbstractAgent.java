@@ -11,13 +11,14 @@ import com.hollow.build.ai.client.openai.ChatMessages;
 import com.hollow.build.ai.client.openai.ChatRequest;
 import com.hollow.build.ai.client.openai.ChatResult;
 import com.hollow.build.ai.client.openai.OpenAiChatClient;
+import com.hollow.build.common.context.RequestContext;
+import com.hollow.build.common.context.RequestContextHolder;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 /**
  * Agent 主循环的通用实现。
@@ -120,18 +121,24 @@ public abstract class AbstractAgent {
         return reply == null ? "" : reply;
     }
 
-    /** 兼容入口：自己生成 requestId，不带 clientIp。 */
+    /** 向当前 Agent 提问；requestId 与 clientIp 自动从 {@link RequestContextHolder} 读取。 */
     public AgentResult ask(String userMessage) throws Exception {
-        return ask(userMessage, UUID.randomUUID().toString().replace("-", ""), null);
-    }
-
-    public AgentResult ask(String userMessage, String requestId, String clientIp) throws Exception {
-        return askWithSystemPrompt(userMessage, requestId, clientIp, systemPrompt());
+        return askWithSystemPrompt(userMessage, systemPrompt());
     }
 
     /** 每次请求独立的任务提示词；不修改共享 Bean 状态，供同一 Agent 的不同业务入口复用。 */
-    protected AgentResult askWithSystemPrompt(String userMessage, String requestId, String clientIp,
-                                              String taskSystemPrompt) throws Exception {
+    protected AgentResult askWithSystemPrompt(String userMessage, String taskSystemPrompt) throws Exception {
+        if (RequestContextHolder.get() == null) {
+            try (var ignored = RequestContextHolder.open(RequestContext.forHttp(null, null))) {
+                return doAskWithSystemPrompt(userMessage, taskSystemPrompt);
+            }
+        }
+        return doAskWithSystemPrompt(userMessage, taskSystemPrompt);
+    }
+
+    private AgentResult doAskWithSystemPrompt(String userMessage, String taskSystemPrompt) throws Exception {
+        String requestId = RequestContextHolder.getOrCreateRequestId();
+        String clientIp = RequestContextHolder.getClientIp();
 
         // 入口拦截：开关一关，无论 router 派发还是直连入口都走不通，语义统一。
         if (!agentSwitches.isEnabled(agentName())) {

@@ -1,6 +1,7 @@
 package com.hollow.build.ocr;
 
 import com.hollow.build.common.ApiResponse;
+import com.hollow.build.common.context.RequestContextHolder;
 import com.hollow.build.common.enums.GlobalErrorCodeConstants;
 import com.hollow.build.ratelimit.BypassRateLimit;
 import com.hollow.build.ocr.config.OcrConfigurationProperties;
@@ -10,13 +11,11 @@ import com.hollow.build.ocr.dto.OcrTaskDto;
 import com.hollow.build.ocr.service.OcrService;
 import com.hollow.build.ocr.service.OcrTranslateImageService;
 import com.hollow.build.ocr.service.OcrTranslateImageTaskStateService;
-import com.hollow.build.auth.util.LoginAttemptService;
 import com.hollow.build.utils.MinioUtil;
 import com.hollow.build.utils.RedisUtil;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -71,7 +70,6 @@ public class OcrController {
     private final OcrTranslateImageService ocrTranslateImageService;
     private final OcrTranslateImageTaskStateService ocrTranslateImageTaskStateService;
     private final OcrConfigurationProperties ocrConfig;
-    private final LoginAttemptService loginAttemptService;
     private final RedisUtil redisUtil;
     private final MinioUtil minioUtil;
 
@@ -87,7 +85,6 @@ public class OcrController {
      * @param file          上传的图片或 PDF 文件（multipart/form-data，参数名 "file"）
      * @param mode          可选返回模式：detail / list / text，缺省走配置默认值
      * @param minConfidence 可选置信度阈值（0~1），仅返回置信度 ≥ 该值的条目
-     * @param request       HTTP 请求对象，用于读取真实客户端 IP 做限流
      * @return 包含 taskId 的响应，前端凭此 taskId 调用 {@link #getResult(String)} 轮询结果
      */
     @PostMapping("/submit")
@@ -98,9 +95,8 @@ public class OcrController {
             @RequestParam("file") MultipartFile file,
             @Parameter(description = "返回模式：detail / list / text") @RequestParam(value = "mode", required = false) String mode,
             @Parameter(description = "置信度阈值（0~1），仅返回置信度 ≥ 该值的条目")
-            @RequestParam(value = "minConfidence", required = false) Double minConfidence,
-            HttpServletRequest request) {
-        ApiResponse<OcrTaskDto> rateLimited = checkDailyIpLimit(request);
+            @RequestParam(value = "minConfidence", required = false) Double minConfidence) {
+        ApiResponse<OcrTaskDto> rateLimited = checkDailyIpLimit();
         if (rateLimited != null) {
             return rateLimited;
         }
@@ -141,9 +137,8 @@ public class OcrController {
             @Parameter(description = "目标语言，例如：中文 / English / 日本語")
             @RequestParam(value = "targetLanguage", required = false, defaultValue = "中文") String targetLanguage,
             @Parameter(description = "置信度阈值（0~1），仅翻译并标注置信度 ≥ 该值的条目")
-            @RequestParam(value = "minConfidence", required = false) Double minConfidence,
-            HttpServletRequest request) {
-//        ApiResponse<OcrTranslateImageTaskDto> rateLimited = checkDailyIpLimit(request);
+            @RequestParam(value = "minConfidence", required = false) Double minConfidence) {
+//        ApiResponse<OcrTranslateImageTaskDto> rateLimited = checkDailyIpLimit();
 //        if (rateLimited != null) {
 //            return rateLimited;
 //        }
@@ -218,8 +213,8 @@ public class OcrController {
      * 首次创建时设置 24 小时 TTL；命中限额返回 429 业务码，否则返回 null 放行。
      * Redis 不可用或拿不到 IP 时按"放行"处理，避免因依赖故障误伤正常请求。
      */
-    private <T> ApiResponse<T> checkDailyIpLimit(HttpServletRequest request) {
-        String ip = loginAttemptService.getClientIP(request);
+    private <T> ApiResponse<T> checkDailyIpLimit() {
+        String ip = RequestContextHolder.getClientIp();
         if (ip == null || ip.isBlank()) {
             return null;
         }
