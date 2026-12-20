@@ -31,7 +31,7 @@ public class ChatRequest {
     /** 可选的 tool_choice（如 auto / required）；为空则不下发。 */
     private final String toolChoice;
 
-    /** 本次请求的读超时（秒），默认 60。 */
+    /** 本次请求的读超时（秒），默认 300。 */
     @Builder.Default
-    private final int timeoutSeconds = 60;
+    private final int timeoutSeconds = 300;
 }

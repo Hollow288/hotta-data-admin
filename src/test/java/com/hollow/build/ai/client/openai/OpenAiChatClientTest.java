@@ -43,6 +43,11 @@ class OpenAiChatClientTest {
         return ChatRequest.builder().messages(List.of(ChatMessages.user("hi"))).build();
     }
 
+    @Test
+    void defaultTimeoutIsFiveMinutes() {
+        assertThat(req().getTimeoutSeconds()).isEqualTo(300);
+    }
+
     @SuppressWarnings("unchecked")
     private void stubResponse(int status, String body) throws Exception {
         HttpResponse<String> resp = mock(HttpResponse.class);

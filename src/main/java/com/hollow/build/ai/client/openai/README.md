@@ -37,7 +37,7 @@ OpenAiImageResult generateImage(String prompt, String refBase64, String refMimeT
 | `temperature` | `double` | `1.0` | 采样温度 |
 | `tools` | `List<Map<String,Object>>` | 不传 | function calling 工具数组；为空则不下发 |
 | `toolChoice` | `String` | 不传 | 如 `"auto"` / `"required"`；仅在有 tools 时生效 |
-| `timeoutSeconds` | `int` | `60` | 本次请求读超时 |
+| `timeoutSeconds` | `int` | `300` | 本次请求读超时 |
 
 > **泛型小贴士**：messages 一定要声明成 `List<Map<String,Object>>`（不要用 `var` 或 `List<Map<String,String>>`）。
 > 只要目标类型是 `Object`，`Map.of("role","user","content", x)` 就能正常放进去——无论 content 是字符串还是嵌套结构。
