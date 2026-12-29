@@ -34,6 +34,8 @@ OpenAiImageResult generateImage(String prompt, String refBase64, String refMimeT
 | 字段 | 类型 | 默认 | 说明 |
 |---|---|---|---|
 | `messages` | `List<Map<String,Object>>` | 必填 | OpenAI messages 数组 |
+| `model` | `String` | 配置值 | 覆盖本次调用使用的模型，为空时走 `com.hollow.ai.text-model` |
+| `reasoningEffort` | `String` | 不传 | 思考强度（上游 `reasoning_effort`），为空则不下发；`/api/v1/ai` 对话与识图入口默认取 `com.hollow.ai.text-reasoning-effort`（缺省 `high`） |
 | `temperature` | `double` | `1.0` | 采样温度 |
 | `tools` | `List<Map<String,Object>>` | 不传 | function calling 工具数组；为空则不下发 |
 | `toolChoice` | `String` | 不传 | 如 `"auto"` / `"required"`；仅在有 tools 时生效 |

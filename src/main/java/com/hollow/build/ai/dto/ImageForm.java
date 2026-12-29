@@ -19,6 +19,9 @@ public class ImageForm implements Serializable {
     @Schema(description = "可选模型名称；图片生成默认使用配置的图像模型，图片识别默认使用配置的文本模型")
     private String model;
 
+    @Schema(description = "可选思考强度（仅图片识别生效，对应上游 reasoning_effort，如 none / minimal / low / medium / high / xhigh）；不传或为空时使用配置的默认值（缺省 high）")
+    private String reasoningEffort;
+
     @Schema(description = "原图片内容")
     private String data;
 

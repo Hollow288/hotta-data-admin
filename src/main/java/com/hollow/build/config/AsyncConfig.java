@@ -38,6 +38,6 @@ public class AsyncConfig implements WebMvcConfigurer {
     @Override
     public void configureAsyncSupport(AsyncSupportConfigurer configurer) {
         configurer.setTaskExecutor(taskExecutor());
-        configurer.setDefaultTimeout(60_000); // 设置超时
+        configurer.setDefaultTimeout(300_000); // 对齐 AI 对话 300s 读超时，避免高强度思考被 MVC 提前掐断
     }
 }

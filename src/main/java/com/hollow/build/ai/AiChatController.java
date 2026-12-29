@@ -31,7 +31,7 @@ public class AiChatController {
     /**
      * AI 聊天接口，根据会话ID进行对话
      *
-     * @param chatForm 聊天表单，包含会话ID、消息内容及可选模型名称
+     * @param chatForm 聊天表单，包含会话ID、消息内容及可选模型名称、思考强度（默认 high）
      * @return 异步返回聊天结果
      */
     @PostMapping("/chat")
@@ -44,7 +44,7 @@ public class AiChatController {
     /**
      * AI 流式聊天接口，通过 SSE 实时推送对话内容
      *
-     * @param chatForm 聊天表单，包含会话ID、消息内容及可选模型名称
+     * @param chatForm 聊天表单，包含会话ID、消息内容及可选模型名称、思考强度（默认 high）
      * @return SSE 事件发射器，用于流式返回聊天内容
      */
     @PostMapping("/chat/stream")
@@ -70,7 +70,7 @@ public class AiChatController {
     /**
      * AI 图片识别接口，根据上传的图片返回文本识别结果
      *
-     * @param imageForm 图片表单，需提供 base64 data 与 mimeType，可选 message 和 model
+     * @param imageForm 图片表单，需提供 base64 data 与 mimeType，可选 message、model 和思考强度（默认 high）
      * @return 异步返回 AI 对图片的文本描述
      */
     @PostMapping("/image/recognize")

@@ -25,6 +25,9 @@ public class AiConfigurationProperties {
     /** 文本生成使用的模型名称 */
     private String textModel;
 
+    /** 文本与视觉对话接口默认的思考强度（对应 OpenAI reasoning_effort），缺省为 high */
+    private String textReasoningEffort = "high";
+
     /** 文本 AI 服务的请求地址，通常是 OpenAI 兼容的完整 /v1/chat/completions 地址 */
     private String textUri;
 

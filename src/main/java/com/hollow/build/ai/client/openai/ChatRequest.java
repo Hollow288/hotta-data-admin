@@ -21,6 +21,9 @@ public class ChatRequest {
     /** 可选：覆盖本次调用使用的模型；为空（默认）则用配置的文本模型（{@code com.hollow.ai.text-model}）。 */
     private final String model;
 
+    /** 可选：思考强度（对应 OpenAI reasoning_effort，如 none / minimal / low / medium / high / xhigh）；为空则不下发。 */
+    private final String reasoningEffort;
+
     /** 采样温度，默认 1.0。 */
     @Builder.Default
     private final double temperature = 1.0;

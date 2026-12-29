@@ -94,6 +94,7 @@ com:
     ai:
       text-api-key: ${AI_TEXT_APIKEY}
       text-model: ${AI_TEXT_MODEL}
+      text-reasoning-effort: ${AI_TEXT_REASONING_EFFORT:high}
       text-uri: ${AI_TEXT_URI}
       text-default-prompt: ${AI_TEXT_DEFAULT_PROMPT}
 

@@ -18,4 +18,7 @@ public class ChatForm implements Serializable {
 
     @Schema(description = "可选模型名称；不传或为空时使用配置的文本模型")
     private String model;
+
+    @Schema(description = "可选思考强度（对应上游 reasoning_effort，如 none / minimal / low / medium / high / xhigh）；不传或为空时使用配置的默认值（缺省 high）")
+    private String reasoningEffort;
 }

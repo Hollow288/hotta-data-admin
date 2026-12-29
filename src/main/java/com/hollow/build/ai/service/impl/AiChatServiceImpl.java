@@ -45,6 +45,9 @@ import java.util.concurrent.Executors;
 @Service
 public class AiChatServiceImpl implements AiChatService {
 
+    private static final String DEFAULT_REASONING_EFFORT = "high";
+    private static final long STREAM_TIMEOUT_MILLIS = 300_000L;
+
     private final OpenAiChatClient openAiChatClient;
     private final OpenAiImageClient openAiImageClient;
     // 原 Gemini 注入保留作回切参考：private final GeminiImageClient geminiImageClient;
@@ -98,7 +101,12 @@ public class AiChatServiceImpl implements AiChatService {
             messages.add(ChatMessages.user(chatForm.getMessage()));
 
             ChatResult result = openAiChatClient.complete(
-                    ChatRequest.builder().messages(messages).model(chatForm.getModel()).temperature(1).build());
+                    ChatRequest.builder()
+                            .messages(messages)
+                            .model(chatForm.getModel())
+                            .reasoningEffort(resolveReasoningEffort(chatForm.getReasoningEffort()))
+                            .temperature(1)
+                            .build());
 
             if (result.isError()) {
                 return CompletableFuture.completedFuture(
@@ -193,8 +201,12 @@ public class AiChatServiceImpl implements AiChatService {
             messages.add(ChatMessages.userWithImage(question, imageForm.getMimeType(), imageForm.getData()));
 
             ChatResult result = openAiChatClient.complete(
-                    ChatRequest.builder().messages(messages).model(imageForm.getModel())
-                            .temperature(1).timeoutSeconds(120).build());
+                    ChatRequest.builder()
+                            .messages(messages)
+                            .model(imageForm.getModel())
+                            .reasoningEffort(resolveReasoningEffort(imageForm.getReasoningEffort()))
+                            .temperature(1)
+                            .build());
 
             if (result.isError()) {
                 return CompletableFuture.completedFuture(
@@ -250,7 +262,7 @@ public class AiChatServiceImpl implements AiChatService {
      */
     @Override
     public SseEmitter chatStream(ChatForm chatForm) {
-        SseEmitter emitter = new SseEmitter(60000L);
+        SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT_MILLIS);
 
         CompletableFuture.runAsync(() -> {
             try {
@@ -266,7 +278,12 @@ public class AiChatServiceImpl implements AiChatService {
                 emitter.send(SseEmitter.event().data(Map.of("memoryId", memoryId)));
 
                 openAiChatClient.stream(
-                        ChatRequest.builder().messages(messages).model(chatForm.getModel()).temperature(1).build(),
+                        ChatRequest.builder()
+                                .messages(messages)
+                                .model(chatForm.getModel())
+                                .reasoningEffort(resolveReasoningEffort(chatForm.getReasoningEffort()))
+                                .temperature(1)
+                                .build(),
                         delta -> {
                             // SSE 只给前端推增量，但 Redis 需要保存完整 assistant 消息，因此本地同步拼接。
                             fullReply.append(delta);
@@ -294,6 +311,15 @@ public class AiChatServiceImpl implements AiChatService {
     /** 生成或沿用 memoryId。 */
     private String resolveMemoryId(String memoryId) {
         return (memoryId == null || memoryId.isBlank()) ? UUID.randomUUID().toString() : memoryId;
+    }
+
+    /** 解析思考强度：显式传入优先，其次使用配置默认值，未配置时回落 high。 */
+    private String resolveReasoningEffort(String requested) {
+        if (StringUtils.isNotBlank(requested)) {
+            return requested.trim();
+        }
+        String configured = aiConfigurationProperties.getTextReasoningEffort();
+        return StringUtils.isNotBlank(configured) ? configured.trim() : DEFAULT_REASONING_EFFORT;
     }
 
     /** 从 Redis 读取会话历史；无历史时初始化并按需带上 system prompt。 */

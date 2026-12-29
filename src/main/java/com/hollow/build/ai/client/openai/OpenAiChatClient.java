@@ -203,6 +203,9 @@ public class OpenAiChatClient {
         body.put("messages", request.getMessages());
         body.put("temperature", request.getTemperature());
         body.put("stream", stream);
+        if (StringUtils.isNotBlank(request.getReasoningEffort())) {
+            body.put("reasoning_effort", request.getReasoningEffort().trim());
+        }
         List<Map<String, Object>> tools = request.getTools();
         if (tools != null && !tools.isEmpty()) {
             // tools 只在调用方显式传入时下发，避免普通聊天被模型误判为工具调用场景。

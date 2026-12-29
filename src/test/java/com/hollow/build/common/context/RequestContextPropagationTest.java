@@ -17,6 +17,7 @@ import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.servlet.config.annotation.AsyncSupportConfigurer;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -24,6 +25,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 class RequestContextPropagationTest {
 
@@ -168,5 +172,14 @@ class RequestContextPropagationTest {
                     assertThat(context.getBean("requestContextFilter"))
                             .isInstanceOf(org.springframework.web.filter.RequestContextFilter.class);
                 });
+    }
+
+    @Test
+    void asyncConfigSets300SecondMvcAsyncTimeout() {
+        AsyncSupportConfigurer configurer = mock(AsyncSupportConfigurer.class);
+        new AsyncConfig().configureAsyncSupport(configurer);
+
+        verify(configurer).setTaskExecutor(any(AsyncTaskExecutor.class));
+        verify(configurer).setDefaultTimeout(300_000L);
     }
 }
