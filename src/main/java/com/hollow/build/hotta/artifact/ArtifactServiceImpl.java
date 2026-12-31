@@ -1,6 +1,6 @@
 package com.hollow.build.hotta.artifact;
 
-import com.hollow.build.utils.MinioUtil;
+import com.hollow.build.utils.S3Util;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -19,7 +19,7 @@ public class ArtifactServiceImpl implements ArtifactService {
 
     private final ArtifactRepository artifactRepository;
 
-    private final MinioUtil minioUtil;
+    private final S3Util s3Util;
 
     private final MongoTemplate mongoTemplate;
     
@@ -34,8 +34,8 @@ public class ArtifactServiceImpl implements ArtifactService {
     public List<Artifact> getAllArtifact() {
         return artifactRepository.findAll().stream()
                 .peek(artifact -> {
-                    artifact.setArtifactIcon(minioUtil.fileUrlEncoderChance(artifact.getArtifactIcon(),"hotta"));
-                    artifact.setArtifactThumbnail(minioUtil.fileUrlEncoderChance(artifact.getArtifactThumbnail(),"hotta"));
+                    artifact.setArtifactIcon(s3Util.fileUrlEncoderChance(artifact.getArtifactIcon(),"hotta"));
+                    artifact.setArtifactThumbnail(s3Util.fileUrlEncoderChance(artifact.getArtifactThumbnail(),"hotta"));
                 }).toList();
     }
 
@@ -56,8 +56,8 @@ public class ArtifactServiceImpl implements ArtifactService {
         }
 
         // 拼接主图标
-        artifact.setArtifactIcon(minioUtil.fileUrlEncoderChance(artifact.getArtifactIcon(),"hotta"));
-        artifact.setArtifactThumbnail(minioUtil.fileUrlEncoderChance(artifact.getArtifactThumbnail(),"hotta"));
+        artifact.setArtifactIcon(s3Util.fileUrlEncoderChance(artifact.getArtifactIcon(),"hotta"));
+        artifact.setArtifactThumbnail(s3Util.fileUrlEncoderChance(artifact.getArtifactThumbnail(),"hotta"));
 
         return artifact;
     }
@@ -87,7 +87,7 @@ public class ArtifactServiceImpl implements ArtifactService {
         List<ArtifactListDto> artifactSearchList = mongoTemplate.find(query, ArtifactListDto.class, "artifact");
 
         artifactSearchList.forEach(artifactListDto -> {
-            artifactListDto.setArtifactThumbnail(minioUtil.fileUrlEncoderChance(artifactListDto.getArtifactThumbnail(),"hotta"));
+            artifactListDto.setArtifactThumbnail(s3Util.fileUrlEncoderChance(artifactListDto.getArtifactThumbnail(),"hotta"));
         });
         return artifactSearchList;
     }

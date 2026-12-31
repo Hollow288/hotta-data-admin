@@ -11,7 +11,7 @@ import com.hollow.build.ocr.dto.OcrTaskDto;
 import com.hollow.build.ocr.service.OcrService;
 import com.hollow.build.ocr.service.OcrTranslateImageService;
 import com.hollow.build.ocr.service.OcrTranslateImageTaskStateService;
-import com.hollow.build.utils.MinioUtil;
+import com.hollow.build.utils.S3Util;
 import com.hollow.build.utils.RedisUtil;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -71,16 +71,16 @@ public class OcrController {
     private final OcrTranslateImageTaskStateService ocrTranslateImageTaskStateService;
     private final OcrConfigurationProperties ocrConfig;
     private final RedisUtil redisUtil;
-    private final MinioUtil minioUtil;
+    private final S3Util s3Util;
 
     /**
      * 提交 OCR 识别任务。
      * <p>
-     * 接收前端上传的图片或 PDF 文件，将其存储到 MinIO 后，通过 RabbitMQ 队列进行异步处理。
+     * 接收前端上传的图片或 PDF 文件，将其存储到 S3 对象存储后，通过 RabbitMQ 队列进行异步处理。
      * 接口会立即返回一个 taskId，不会等待 OCR 识别完成。
      * <p>
      * 受 IP 维度限流保护：每个客户端 IP 每天最多调用 {@link OcrConfigurationProperties#getDailyIpLimit()} 次，
-     * 超出后直接返回 {@link GlobalErrorCodeConstants#TOO_MANY_REQUESTS}，不会占用 MinIO / MQ 资源。
+     * 超出后直接返回 {@link GlobalErrorCodeConstants#TOO_MANY_REQUESTS}，不会占用 S3 / MQ 资源。
      *
      * @param file          上传的图片或 PDF 文件（multipart/form-data，参数名 "file"）
      * @param mode          可选返回模式：detail / list / text，缺省走配置默认值
@@ -189,7 +189,7 @@ public class OcrController {
             }
 
             byte[] imageBytes;
-            try (InputStream inputStream = minioUtil.getObject(task.getResultBucketName(), task.getResultObjectName())) {
+            try (InputStream inputStream = s3Util.getObject(task.getResultBucketName(), task.getResultObjectName())) {
                 imageBytes = inputStream.readAllBytes();
             }
             String filename = URLEncoder.encode("ocr-translation.png", StandardCharsets.UTF_8);

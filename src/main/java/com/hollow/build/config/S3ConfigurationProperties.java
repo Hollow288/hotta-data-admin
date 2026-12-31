@@ -6,24 +6,24 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 /**
- * MinIO 对象存储服务配置属性类，用于绑定连接端点及认证凭据
+ * S3 对象存储服务配置属性类，用于绑定连接端点及认证凭据
  */
 @Getter
 @Setter
 @Component
-@ConfigurationProperties(prefix = "com.hollow.minio")
-public class MinioConfigurationProperties {
+@ConfigurationProperties(prefix = "com.hollow.s3")
+public class S3ConfigurationProperties {
 
-	/** MinIO 服务端点地址 */
+	/** S3 服务端点地址 */
 	private String endpoint;
 
-	/** 浏览器访问 MinIO 时使用的公开端点；未配置时兼容回退到服务端点 */
+	/** 浏览器访问 S3 对象存储时使用的公开端点；未配置时兼容回退到服务端点 */
 	private String publicEndpoint;
 
-	/** MinIO 访问密钥 */
+	/** S3 访问密钥 */
 	private String accessKey;
 
-	/** MinIO 密钥 */
+	/** S3 密钥 */
 	private String secretKey;
 
 	/**

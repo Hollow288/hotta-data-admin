@@ -39,10 +39,10 @@ public class OcrTranslateImageTaskDto implements Serializable {
     @Schema(description = "生成图片的临时访问 URL")
     private String resultImageUrl;
 
-    @Schema(description = "结果图片所在 MinIO bucket")
+    @Schema(description = "结果图片所在 S3 bucket")
     private String resultBucketName;
 
-    @Schema(description = "结果图片 MinIO objectName")
+    @Schema(description = "结果图片 S3 objectName")
     private String resultObjectName;
 
     @Schema(description = "错误信息")

@@ -3,8 +3,8 @@ package com.hollow.build.imagehost;
 import com.hollow.build.auth.config.TokenConfigurationProperties;
 import com.hollow.build.auth.util.LoginAttemptService;
 import com.hollow.build.common.context.TraceContextFilter;
-import com.hollow.build.config.MinioConfigurationProperties;
-import com.hollow.build.utils.MinioUtil;
+import com.hollow.build.config.S3ConfigurationProperties;
+import com.hollow.build.utils.S3Util;
 import com.hollow.build.utils.RedisUtil;
 import io.minio.MinioClient;
 import io.minio.ObjectWriteResponse;
@@ -115,30 +115,30 @@ class ImageHostTest {
     }
 
     @Test
-    void minioBucketConfiguresPublicReadPolicyAndLifecycleRulesAndReturnsPublicUrl() throws Exception {
-        MinioClient minio = mock(MinioClient.class);
-        var minioProperties = new MinioConfigurationProperties();
-        minioProperties.setPublicEndpoint("https://media.ovovk.com/");
+    void s3BucketConfiguresPublicReadPolicyAndLifecycleRulesAndReturnsPublicUrl() throws Exception {
+        MinioClient s3Client = mock(MinioClient.class);
+        var s3Properties = new S3ConfigurationProperties();
+        s3Properties.setPublicEndpoint("https://media.ovovk.com/");
         var uploadMapper = mock(ImageHostUploadMapper.class);
-        var imageStorage = new ImageHostStorage(minio, mock(MinioUtil.class), minioProperties, uploadMapper, "image-host");
+        var imageStorage = new ImageHostStorage(s3Client, mock(S3Util.class), s3Properties, uploadMapper, "image-host");
 
         var uploaded = imageStorage.store(PNG, ImageHostFormat.PNG, 30, UPLOADER_IP);
         assertThat(uploaded.url()).startsWith("https://media.ovovk.com/image-host/30d/").endsWith(".png");
 
         var policy = ArgumentCaptor.forClass(SetBucketPolicyArgs.class);
-        verify(minio).setBucketPolicy(policy.capture());
+        verify(s3Client).setBucketPolicy(policy.capture());
         assertThat(policy.getValue().bucket()).isEqualTo("image-host");
         assertThat(policy.getValue().config()).contains("\"s3:GetObject\"", "\"arn:aws:s3:::image-host/*\"");
 
         var lifecycle = ArgumentCaptor.forClass(SetBucketLifecycleArgs.class);
-        verify(minio).setBucketLifecycle(lifecycle.capture());
+        verify(s3Client).setBucketLifecycle(lifecycle.capture());
         assertThat(lifecycle.getValue().config().rules()).allSatisfy(rule ->
                 assertThat(rule.filter().prefix()).isEqualTo(rule.expiration().days() + "d/"));
         assertThat(lifecycle.getValue().config().rules()).extracting(rule -> rule.expiration().days())
                 .containsExactly(7, 15, 30);
 
         var put = ArgumentCaptor.forClass(PutObjectArgs.class);
-        verify(minio).putObject(put.capture());
+        verify(s3Client).putObject(put.capture());
         assertThat(put.getValue().object()).startsWith("30d/");
         assertThat(uploaded.url()).isEqualTo("https://media.ovovk.com/image-host/" + put.getValue().object());
 
@@ -157,22 +157,22 @@ class ImageHostTest {
 
     @Test
     void removesTheUploadedVersionWhenTheAuditWriteFails() throws Exception {
-        var minio = mock(MinioClient.class);
-        var minioProperties = new MinioConfigurationProperties();
-        minioProperties.setPublicEndpoint("https://media.ovovk.com");
+        var s3Client = mock(MinioClient.class);
+        var s3Properties = new S3ConfigurationProperties();
+        s3Properties.setPublicEndpoint("https://media.ovovk.com");
         var uploadMapper = mock(ImageHostUploadMapper.class);
-        var imageStorage = new ImageHostStorage(minio, mock(MinioUtil.class), minioProperties, uploadMapper, "image-host");
+        var imageStorage = new ImageHostStorage(s3Client, mock(S3Util.class), s3Properties, uploadMapper, "image-host");
         var response = mock(ObjectWriteResponse.class);
         when(response.versionId()).thenReturn("uploaded-version");
-        when(minio.putObject(any(PutObjectArgs.class))).thenReturn(response);
+        when(s3Client.putObject(any(PutObjectArgs.class))).thenReturn(response);
         var failure = new IllegalStateException("database unavailable");
         doThrow(failure).when(uploadMapper).insert(any());
 
         assertThatThrownBy(() -> imageStorage.store(PNG, ImageHostFormat.PNG, 7, UPLOADER_IP)).isSameAs(failure);
         var put = ArgumentCaptor.forClass(PutObjectArgs.class);
         var removed = ArgumentCaptor.forClass(RemoveObjectArgs.class);
-        verify(minio).putObject(put.capture());
-        verify(minio).removeObject(removed.capture());
+        verify(s3Client).putObject(put.capture());
+        verify(s3Client).removeObject(removed.capture());
         assertThat(removed.getValue().object()).isEqualTo(put.getValue().object());
         assertThat(removed.getValue().versionId()).isEqualTo("uploaded-version");
     }

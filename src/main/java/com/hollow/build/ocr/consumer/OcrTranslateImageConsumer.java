@@ -8,7 +8,7 @@ import com.hollow.build.ocr.dto.OcrTranslateImageTaskDto;
 import com.hollow.build.ocr.dto.OcrTranslatedImageResult;
 import com.hollow.build.ocr.service.OcrTranslateImageProcessor;
 import com.hollow.build.ocr.service.OcrTranslateImageTaskStateService;
-import com.hollow.build.utils.MinioUtil;
+import com.hollow.build.utils.S3Util;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
@@ -37,7 +37,7 @@ public class OcrTranslateImageConsumer {
     private final OcrTranslateImageTaskStateService taskStateService;
     private final OcrTranslateImageProcessor processor;
     private final OcrConfigurationProperties ocrConfig;
-    private final MinioUtil minioUtil;
+    private final S3Util s3Util;
 
     @RabbitListener(queues = RabbitMQConfig.OCR_TRANSLATE_QUEUE)
     public void handleTranslateImageTask(Map<String, Object> message) {
@@ -80,7 +80,7 @@ public class OcrTranslateImageConsumer {
 
         try {
             byte[] imageBytes;
-            try (InputStream is = minioUtil.getObject(bucketName, objectName)) {
+            try (InputStream is = s3Util.getObject(bucketName, objectName)) {
                 imageBytes = is.readAllBytes();
             }
 
@@ -92,16 +92,16 @@ public class OcrTranslateImageConsumer {
                     minConfidence
             );
 
-            String resultBucketName = ocrConfig.getMinioBucket();
+            String resultBucketName = ocrConfig.getS3Bucket();
             String resultObjectName = "ocr-translate/"
                     + LocalDate.now().format(OBJECT_MONTH_PATH_FORMATTER)
                     + "/" + taskId + "/result.png";
-            minioUtil.ensureBucketExists(resultBucketName);
+            s3Util.ensureBucketExists(resultBucketName);
             try (ByteArrayInputStream inputStream = new ByteArrayInputStream(result.imageBytes())) {
-                minioUtil.uploadChunk(resultBucketName, resultObjectName, inputStream, "image/png");
+                s3Util.uploadChunk(resultBucketName, resultObjectName, inputStream, "image/png");
             }
 
-            String resultImageUrl = minioUtil.getPreviewFileUrl(
+            String resultImageUrl = s3Util.getPreviewFileUrl(
                     resultBucketName,
                     resultObjectName,
                     presignedUrlExpirySeconds()

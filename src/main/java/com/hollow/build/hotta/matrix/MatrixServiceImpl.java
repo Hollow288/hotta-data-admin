@@ -1,6 +1,6 @@
 package com.hollow.build.hotta.matrix;
 
-import com.hollow.build.utils.MinioUtil;
+import com.hollow.build.utils.S3Util;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -19,7 +19,7 @@ public class MatrixServiceImpl implements MatrixService {
 
     private final MatrixRepository matrixRepository;
 
-    private final MinioUtil minioUtil;
+    private final S3Util s3Util;
 
     private final MongoTemplate mongoTemplate;
     
@@ -35,17 +35,17 @@ public class MatrixServiceImpl implements MatrixService {
 
         list.forEach(matrix -> {
             matrix.setMatrixIcon(
-                    minioUtil.fileUrlEncoderChance(matrix.getMatrixIcon(), "hotta")
+                    s3Util.fileUrlEncoderChance(matrix.getMatrixIcon(), "hotta")
             );
 
             matrix.getMatrixSuitList().forEach(suit -> {
                 suit.setTypeIcon(
-                        minioUtil.fileUrlEncoderChance(suit.getTypeIcon(), "hotta")
+                        s3Util.fileUrlEncoderChance(suit.getTypeIcon(), "hotta")
                 );
 
                 suit.getMatrixModifyData().forEach(modify -> {
                     modify.setAttributeIcon(
-                            minioUtil.fileUrlEncoderChance(modify.getAttributeIcon(), "hotta")
+                            s3Util.fileUrlEncoderChance(modify.getAttributeIcon(), "hotta")
                     );
                 });
             });
@@ -70,16 +70,16 @@ public class MatrixServiceImpl implements MatrixService {
         }
 
         // 拼接主图标
-        matrix.setMatrixIcon(minioUtil.fileUrlEncoderChance(matrix.getMatrixIcon(),"hotta"));
+        matrix.setMatrixIcon(s3Util.fileUrlEncoderChance(matrix.getMatrixIcon(),"hotta"));
 
         matrix.getMatrixSuitList().forEach(suit -> {
             suit.setTypeIcon(
-                    minioUtil.fileUrlEncoderChance(suit.getTypeIcon(), "hotta")
+                    s3Util.fileUrlEncoderChance(suit.getTypeIcon(), "hotta")
             );
 
             suit.getMatrixModifyData().forEach(modify -> {
                 modify.setAttributeIcon(
-                        minioUtil.fileUrlEncoderChance(modify.getAttributeIcon(), "hotta")
+                        s3Util.fileUrlEncoderChance(modify.getAttributeIcon(), "hotta")
                 );
             });
         });
@@ -111,7 +111,7 @@ public class MatrixServiceImpl implements MatrixService {
         List<MatrixListDto> matrixSearchList = mongoTemplate.find(query, MatrixListDto.class, "matrix");
 
         matrixSearchList.forEach(matrixListDto -> {
-            matrixListDto.setMatrixThumbnail(minioUtil.fileUrlEncoderChance(matrixListDto.getMatrixThumbnail(),"hotta"));
+            matrixListDto.setMatrixThumbnail(s3Util.fileUrlEncoderChance(matrixListDto.getMatrixThumbnail(),"hotta"));
         });
         return matrixSearchList;
     }

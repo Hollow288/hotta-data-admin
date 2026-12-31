@@ -11,40 +11,40 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.unit.DataSize;
 
 /**
- * MinIO 客户端配置类，负责创建 MinIO 客户端实例及文件上传大小限制配置
+ * S3 对象存储客户端配置类，负责创建 S3 客户端实例及文件上传大小限制配置
  */
 @Data
 @Component
 @RequiredArgsConstructor
-public class MinIoClientConfig {
+public class S3ClientConfig {
 
-    private final MinioConfigurationProperties minioConfigurationProperties;
+    private final S3ConfigurationProperties s3ConfigurationProperties;
 
     /**
-     * 注入minio 客户端
+     * 注入 S3 客户端
      *
-     * @return minioClient
+     * @return s3Client
      */
-    @Bean
+    @Bean("s3Client")
     @Primary
-    public MinioClient minioClient() {
-        return buildClient(minioConfigurationProperties.getEndpoint());
+    public MinioClient s3Client() {
+        return buildClient(s3ConfigurationProperties.getEndpoint());
     }
 
     /**
-     * 注入用于生成浏览器预签名 URL 的 MinIO 客户端。
+     * 注入用于生成浏览器预签名 URL 的 S3 客户端。
      *
-     * @return 使用公开端点的 minioClient
+     * @return 使用公开端点的 s3Client
      */
-    @Bean("publicMinioClient")
-    public MinioClient publicMinioClient() {
-        return buildClient(minioConfigurationProperties.resolvePublicEndpoint());
+    @Bean("publicS3Client")
+    public MinioClient publicS3Client() {
+        return buildClient(s3ConfigurationProperties.resolvePublicEndpoint());
     }
 
     private MinioClient buildClient(String endpoint) {
         return MinioClient.builder()
                 .endpoint(endpoint)
-                .credentials(minioConfigurationProperties.getAccessKey(), minioConfigurationProperties.getSecretKey())
+                .credentials(s3ConfigurationProperties.getAccessKey(), s3ConfigurationProperties.getSecretKey())
                 .build();
     }
 

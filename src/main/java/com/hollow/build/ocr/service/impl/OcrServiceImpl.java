@@ -7,7 +7,7 @@ import com.hollow.build.config.RabbitMQConfig;
 import com.hollow.build.ocr.dto.OcrTaskDto;
 import com.hollow.build.ocr.service.OcrService;
 import com.hollow.build.ocr.service.OcrTaskStateService;
-import com.hollow.build.utils.MinioUtil;
+import com.hollow.build.utils.S3Util;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -29,7 +29,7 @@ import java.util.UUID;
 /**
  * OCR 服务实现类，充当消息队列的<b>生产者</b>角色。
  * <p>
- * 负责接收前端上传的图片，将其存储到 MinIO 临时 bucket 后，
+ * 负责接收前端上传的图片，将其存储到 S3 临时 bucket 后，
  * 将对象路径封装成消息发送到 RabbitMQ 队列，同时在 Redis 中维护任务状态，供前端轮询查询。
  * <p>
  * 本类<b>不直接调用</b> RapidOCR 服务，实际的 OCR 识别由消费者 {@link com.hollow.build.ocr.consumer.OcrConsumer} 完成。
@@ -57,7 +57,7 @@ public class OcrServiceImpl implements OcrService {
 
     private final OcrTaskStateService ocrTaskStateService;
     private final OcrConfigurationProperties ocrConfig;
-    private final MinioUtil minioUtil;
+    private final S3Util s3Util;
 
     /**
      * {@inheritDoc}
@@ -65,7 +65,7 @@ public class OcrServiceImpl implements OcrService {
      * 实现细节：
      * <ol>
      *   <li>通过 UUID 生成唯一任务标识 taskId</li>
-     *   <li>将 MultipartFile 上传到 MinIO 临时 bucket，避免将大文件内容放入 MQ 消息体</li>
+     *   <li>将 MultipartFile 上传到 S3 临时 bucket，避免将大文件内容放入 MQ 消息体</li>
      *   <li>构建消息体 Map，包含 taskId、bucketName、objectName、fileName 四个字段</li>
      *   <li>在 Redis 中写入初始状态 PENDING，key 为 "ocr:result:{taskId}"，过期时间由配置决定，
      *       同时将 taskId 加入 Redis Set（ocr:active-tasks）用于活跃任务跟踪</li>
@@ -108,14 +108,14 @@ public class OcrServiceImpl implements OcrService {
         try {
             taskId = UUID.randomUUID().toString();
 
-            // 将图片上传到 MinIO 临时存储，MQ 消息中只传对象路径，避免消息体过大
+            // 将图片上传到 S3 临时存储，MQ 消息中只传对象路径，避免消息体过大
             String fileName = file.getOriginalFilename();
             String monthPath = LocalDate.now().format(OBJECT_MONTH_PATH_FORMATTER);
             String objectName = "ocr/" + monthPath + "/" + taskId + "/" + (fileName != null ? fileName : "image.png");
-            String bucketName = ocrConfig.getMinioBucket();
-            minioUtil.ensureBucketExists(bucketName);
+            String bucketName = ocrConfig.getS3Bucket();
+            s3Util.ensureBucketExists(bucketName);
             try (InputStream inputStream = file.getInputStream()) {
-                minioUtil.putObject(bucketName, objectName, inputStream);
+                s3Util.putObject(bucketName, objectName, inputStream);
             }
 
             // 构建发送到 RabbitMQ 的消息体（只传路径与调用参数，不传文件内容）

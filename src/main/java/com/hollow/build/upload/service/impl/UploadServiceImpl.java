@@ -4,7 +4,7 @@ import com.hollow.build.common.ApiResponse;
 import com.hollow.build.common.enums.GlobalErrorCodeConstants;
 import com.hollow.build.upload.dto.ChunkUploadDto;
 import com.hollow.build.upload.service.UploadService;
-import com.hollow.build.utils.MinioUtil;
+import com.hollow.build.utils.S3Util;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -20,7 +20,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class UploadServiceImpl implements UploadService {
 
-    private final MinioUtil minioUtil;
+    private final S3Util s3Util;
 
     private static final String BIG_FILE_BUCKET_NAME = "big-file";
 
@@ -34,9 +34,9 @@ public class UploadServiceImpl implements UploadService {
     @Override
     public ApiResponse<String> uploadFile(MultipartFile file, String bucketName) {
 
-        if (minioUtil.bucketExists(bucketName)){
+        if (s3Util.bucketExists(bucketName)){
 
-            String fileName = minioUtil.upload(file,bucketName,"");
+            String fileName = s3Util.upload(file,bucketName,"");
 
             return ApiResponse.success(bucketName + "/" + fileName);
 
@@ -56,12 +56,12 @@ public class UploadServiceImpl implements UploadService {
     @Override
     public ApiResponse<String> uploadChunk(ChunkUploadDto chunkDTO) {
         try {
-            // 构造分片在 MinIO 中的临时路径
+            // 构造分片在 S3 对象存储中的临时路径
             // 格式: temp/{identifier}/{chunkNumber}
             // 例如: temp/a8d8c.../1
             String objectName = "temp/" + chunkDTO.getIdentifier() + "/" + chunkDTO.getChunkNumber();
 
-            minioUtil.uploadChunk(
+            s3Util.uploadChunk(
                     BIG_FILE_BUCKET_NAME,
                     objectName,
                     chunkDTO.getFile().getInputStream(),
@@ -118,16 +118,16 @@ public class UploadServiceImpl implements UploadService {
         try {
             // 3. 合并 (传入 contentType)
             // 注意这里多传了一个参数
-            boolean success = minioUtil.composeFile(BIG_FILE_BUCKET_NAME, finalPath, chunkPaths, contentType);
+            boolean success = s3Util.composeFile(BIG_FILE_BUCKET_NAME, finalPath, chunkPaths, contentType);
 
             if (success) {
-                // 4. (重要) 合并成功后，清理掉 MinIO 里的 temp 目录下的分片
-                minioUtil.removeObjects(BIG_FILE_BUCKET_NAME, chunkPaths);
+                // 4. (重要) 合并成功后，清理掉 S3 里的 temp 目录下的分片
+                s3Util.removeObjects(BIG_FILE_BUCKET_NAME, chunkPaths);
 
                 // 5. 返回最终文件的访问路径或者预签名 URL
                 // 如果是公开桶，直接拼 URL；如果是私有桶，生成预签名 URL
                 // 这里演示生成预签名 URL (有效期 1 天)
-                String playUrl = minioUtil.getPreviewFileUrl(BIG_FILE_BUCKET_NAME, finalPath, 24 * 60 * 60);
+                String playUrl = s3Util.getPreviewFileUrl(BIG_FILE_BUCKET_NAME, finalPath, 24 * 60 * 60);
 
 //                return playUrl;
                 return ApiResponse.success(playUrl);
@@ -148,6 +148,6 @@ public class UploadServiceImpl implements UploadService {
      */
     @Override
     public ApiResponse<List<Integer>> checkChunks(String identifier) {
-        return ApiResponse.success(minioUtil.getChunkIndices(BIG_FILE_BUCKET_NAME, identifier));
+        return ApiResponse.success(s3Util.getChunkIndices(BIG_FILE_BUCKET_NAME, identifier));
     }
 }

@@ -79,11 +79,11 @@ com:
       api-version: 0.0.1
       title: hotta-data-admin
       description: 试试限流
-    minio:
-      endpoint: ${MINIO_ENDPOINT:}
-      public-endpoint: ${MINIO_PUBLIC_ENDPOINT:}
-      access-key: ${MINIO_ACCESSKEY:}
-      secret-key: ${MINIO_SECRETKEY:}
+    s3:
+      endpoint: ${S3_ENDPOINT:${MINIO_ENDPOINT:}}
+      public-endpoint: ${S3_PUBLIC_ENDPOINT:${MINIO_PUBLIC_ENDPOINT:}}
+      access-key: ${S3_ACCESS_KEY:${MINIO_ACCESSKEY:}}
+      secret-key: ${S3_SECRET_KEY:${MINIO_SECRETKEY:}}
     google-drive:
       credentials-path: ./config/client_secret.json
       tokens-dir: ./config/tokens
@@ -133,7 +133,7 @@ com:
       submit-confirm-timeout-millis: ${OCR_SUBMIT_CONFIRM_TIMEOUT_MILLIS:5000}
       max-retry-count: ${OCR_MAX_RETRY_COUNT:3}
       retry-delay-millis: ${OCR_RETRY_DELAY_MILLIS:15000}
-      minio-bucket: ${OCR_MINIO_BUCKET:ocr-temp}
+      s3-bucket: ${OCR_S3_BUCKET:${OCR_MINIO_BUCKET:ocr-temp}}
       pending-timeout-seconds: ${OCR_PENDING_TIMEOUT_SECONDS:300}
       pending-timeout-scan-interval-millis: ${OCR_PENDING_TIMEOUT_SCAN_INTERVAL_MILLIS:60000}
       daily-ip-limit: ${OCR_DAILY_IP_LIMIT:20}

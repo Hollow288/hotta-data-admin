@@ -1,6 +1,6 @@
 package com.hollow.build.hotta.food;
 
-import com.hollow.build.utils.MinioUtil;
+import com.hollow.build.utils.S3Util;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -18,7 +18,7 @@ public class FoodServiceImpl implements FoodService {
 
     private final FoodRepository foodRepository;
 
-    private final MinioUtil minioUtil;
+    private final S3Util s3Util;
 
     private final MongoTemplate mongoTemplate;
     
@@ -32,7 +32,7 @@ public class FoodServiceImpl implements FoodService {
     public List<Food> getAllFood() {
         return foodRepository.findAll().stream()
                 .peek(food -> {
-                    food.setFoodIcon(minioUtil.fileUrlEncoderChance(food.getFoodIcon(),"hotta"));
+                    food.setFoodIcon(s3Util.fileUrlEncoderChance(food.getFoodIcon(),"hotta"));
                 }).toList();
     }
 
@@ -52,7 +52,7 @@ public class FoodServiceImpl implements FoodService {
         }
 
         // 拼接主图标
-        food.setFoodIcon(minioUtil.fileUrlEncoderChance(food.getFoodIcon(),"hotta"));
+        food.setFoodIcon(s3Util.fileUrlEncoderChance(food.getFoodIcon(),"hotta"));
 
         return food;
     }
@@ -75,7 +75,7 @@ public class FoodServiceImpl implements FoodService {
         List<FoodListDto> foodSearchList = mongoTemplate.find(query, FoodListDto.class, "food");
 
         foodSearchList.forEach(foodListDto -> {
-            foodListDto.setFoodIcon(minioUtil.fileUrlEncoderChance(foodListDto.getFoodIcon(),"hotta"));
+            foodListDto.setFoodIcon(s3Util.fileUrlEncoderChance(foodListDto.getFoodIcon(),"hotta"));
         });
         return foodSearchList;
     }

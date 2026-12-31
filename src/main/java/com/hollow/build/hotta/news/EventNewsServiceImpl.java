@@ -2,7 +2,7 @@ package com.hollow.build.hotta.news;
 
 import com.hollow.build.common.PageResult;
 import com.hollow.build.utils.DtoMapperUtil;
-import com.hollow.build.utils.MinioUtil;
+import com.hollow.build.utils.S3Util;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
@@ -21,7 +21,7 @@ public class EventNewsServiceImpl implements EventNewsService {
 
     private final EventNewsMapper eventNewsMapper;
 
-    private final MinioUtil minioUtil;
+    private final S3Util s3Util;
 
     /**
      * 分页查询活动资讯，并补全展示图片访问地址。
@@ -39,7 +39,7 @@ public class EventNewsServiceImpl implements EventNewsService {
 
         List<EventNewsDto> eventNewsDtoList = list.stream()
                 .map(eventNews -> DtoMapperUtil.map(eventNews, EventNewsDto.class))
-                .peek(e -> e.setNewsShowImgUrl(minioUtil.fileUrlEncoderChance(e.getNewsImgUrl())))
+                .peek(e -> e.setNewsShowImgUrl(s3Util.fileUrlEncoderChance(e.getNewsImgUrl())))
                 .toList();
 
         long total = eventNewsMapper.count(searchName);
@@ -59,7 +59,7 @@ public class EventNewsServiceImpl implements EventNewsService {
         EventNews eventNews = eventNewsMapper.selectById(newsId);
         if (eventNews != null) {
             EventNewsDto eventNewsDto = DtoMapperUtil.map(eventNews, EventNewsDto.class);
-            eventNewsDto.setNewsShowImgUrl(minioUtil.fileUrlEncoderChance(eventNewsDto.getNewsImgUrl()));
+            eventNewsDto.setNewsShowImgUrl(s3Util.fileUrlEncoderChance(eventNewsDto.getNewsImgUrl()));
             return eventNewsDto;
         }
         return null;

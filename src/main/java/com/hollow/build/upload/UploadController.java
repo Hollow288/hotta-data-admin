@@ -79,7 +79,7 @@ public class UploadController {
     @BypassRateLimit
     @PublicEndpoint
     public ApiResponse<List<Integer>> checkChunks(@RequestParam("identifier") String identifier) {
-        // 去 MinIO 查一下 temp/{identifier} 下面有哪些文件
+        // 去 S3 对象存储查一下 temp/{identifier} 下面有哪些文件
         return uploadService.checkChunks(identifier);
     }
 

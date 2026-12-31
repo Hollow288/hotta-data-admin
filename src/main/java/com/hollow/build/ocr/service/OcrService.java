@@ -13,7 +13,7 @@ public interface OcrService {
      * 处理步骤：
      * <ol>
      *   <li>生成全局唯一的 taskId（UUID）</li>
-     *   <li>将上传的文件写入 MinIO 临时 bucket</li>
+     *   <li>将上传的文件写入 S3 临时 bucket</li>
      *   <li>在 Redis 中创建初始任务记录，状态标记为 PENDING</li>
      *   <li>将 taskId、对象路径、mode、minConfidence 等参数封装为消息，发送到 RabbitMQ 的 ocr.queue 队列</li>
      *   <li>立即返回 taskId 给前端，前端凭此 taskId 轮询获取结果</li>

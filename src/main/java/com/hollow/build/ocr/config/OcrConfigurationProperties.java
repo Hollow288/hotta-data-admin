@@ -107,10 +107,10 @@ public class OcrConfigurationProperties {
     private long retryDelayMillis = 15000;
 
     /**
-     * OCR 临时图片存储的 MinIO bucket 名称。
+     * OCR 临时图片存储的 S3 bucket 名称。
      * 上传的图片会暂存到该 bucket，MQ 消息中只传递对象路径，避免消息体过大。
      */
-    private String minioBucket = "ocr-temp";
+    private String s3Bucket = "ocr-temp";
 
     /**
      * 任务允许处于 PENDING 状态的最长时间，单位为秒。

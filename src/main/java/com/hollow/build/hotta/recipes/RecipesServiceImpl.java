@@ -3,7 +3,7 @@ package com.hollow.build.hotta.recipes;
 import com.hollow.build.hotta.food.Food;
 import com.hollow.build.hotta.food.FoodRepository;
 import com.hollow.build.utils.DtoMapperUtil;
-import com.hollow.build.utils.MinioUtil;
+import com.hollow.build.utils.S3Util;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -23,7 +23,7 @@ public class RecipesServiceImpl implements RecipesService {
 
     private final RecipesRepository recipesRepository;
 
-    private final MinioUtil minioUtil;
+    private final S3Util s3Util;
 
     private final MongoTemplate mongoTemplate;
 
@@ -39,7 +39,7 @@ public class RecipesServiceImpl implements RecipesService {
     public List<Recipes> getAllRecipes() {
         return recipesRepository.findAll().stream()
                 .peek(recipes -> {
-                    recipes.setRecipesIcon(minioUtil.fileUrlEncoderChance(recipes.getRecipesIcon(),"hotta"));
+                    recipes.setRecipesIcon(s3Util.fileUrlEncoderChance(recipes.getRecipesIcon(),"hotta"));
                 }).toList();
     }
 
@@ -59,7 +59,7 @@ public class RecipesServiceImpl implements RecipesService {
         }
 
         // 拼接主图标
-        recipes.setRecipesIcon(minioUtil.fileUrlEncoderChance(recipes.getRecipesIcon(),"hotta"));
+        recipes.setRecipesIcon(s3Util.fileUrlEncoderChance(recipes.getRecipesIcon(),"hotta"));
 
         return recipes;
     }
@@ -87,7 +87,7 @@ public class RecipesServiceImpl implements RecipesService {
         List<RecipesListDto> recipesSearchList = mongoTemplate.find(query, RecipesListDto.class, "recipes");
 
         recipesSearchList.forEach(recipesListDto -> {
-            recipesListDto.setRecipesIcon(minioUtil.fileUrlEncoderChance(recipesListDto.getRecipesIcon(),"hotta"));
+            recipesListDto.setRecipesIcon(s3Util.fileUrlEncoderChance(recipesListDto.getRecipesIcon(),"hotta"));
         });
         return recipesSearchList;
     }
@@ -117,14 +117,14 @@ public class RecipesServiceImpl implements RecipesService {
             String ingredientKey = ingredient.getIngredientKey();
             Food food = foodRepository.findByFoodKey(ingredientKey);
 
-            ingredientsInfo.setIngredientIcon(minioUtil.fileUrlEncoderChance(food.getFoodIcon(),"hotta"));
+            ingredientsInfo.setIngredientIcon(s3Util.fileUrlEncoderChance(food.getFoodIcon(),"hotta"));
             ingredientsInfo.setIngredientKey(food.getFoodKey());
             ingredientsInfo.setIngredientName(food.getFoodName());
             ingredientsInfo.setIngredientNum(ingredient.getIngredientNum());
             ingredientsList.add(ingredientsInfo);
         }
 
-        recipesDto.setRecipesIcon(minioUtil.fileUrlEncoderChance(recipesDto.getRecipesIcon(),"hotta"));
+        recipesDto.setRecipesIcon(s3Util.fileUrlEncoderChance(recipesDto.getRecipesIcon(),"hotta"));
 
         recipesDto.setIngredientsList(ingredientsList);
 

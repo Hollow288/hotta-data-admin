@@ -1,6 +1,6 @@
 package com.hollow.build.hotta.fashion;
 
-import com.hollow.build.utils.MinioUtil;
+import com.hollow.build.utils.S3Util;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
@@ -16,7 +16,7 @@ public class FashionServiceImpl implements FashionService {
 
     private final FashionRepository fashionRepository;
 
-    private final MinioUtil minioUtil;
+    private final S3Util s3Util;
     
     /**
      * 查询全部时装信息，并补全图标访问地址。
@@ -29,7 +29,7 @@ public class FashionServiceImpl implements FashionService {
         return fashionRepository.findAll().stream()
                 .peek(fashion -> {
                     List<String> encodedIcons = fashion.getFashionIcons().stream()
-                            .map(icon -> minioUtil.fileUrlEncoderChance(icon, "hotta"))
+                            .map(icon -> s3Util.fileUrlEncoderChance(icon, "hotta"))
                             .toList();
                     fashion.setFashionIcons(encodedIcons);
                 })
@@ -53,7 +53,7 @@ public class FashionServiceImpl implements FashionService {
 
         // 拼接主图标
         List<String> encodedIcons = fashion.getFashionIcons().stream()
-                .map(icon -> minioUtil.fileUrlEncoderChance(icon, "hotta"))
+                .map(icon -> s3Util.fileUrlEncoderChance(icon, "hotta"))
                 .toList();
         fashion.setFashionIcons(encodedIcons);
 

@@ -8,7 +8,7 @@ import com.hollow.build.ocr.dto.OcrTaskDto;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.TypeReference;
 import com.hollow.build.ocr.service.OcrTaskStateService;
-import com.hollow.build.utils.MinioUtil;
+import com.hollow.build.utils.S3Util;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
@@ -36,7 +36,7 @@ import java.util.Map;
  * <ol>
  *   <li>从消息中取出 taskId、bucketName、objectName、fileName、mode、minConfidence、retryCount</li>
  *   <li>更新 Redis 中的任务状态为 PROCESSING</li>
- *   <li>从 MinIO 读取文件字节</li>
+ *   <li>从 S3 对象存储读取文件字节</li>
  *   <li>构建 multipart/form-data 请求体（字段名 "file"），附带 {@code X-API-KEY} 与 query 参数</li>
  *   <li>调用远程 OCR 服务（默认 http://127.0.0.1:7634/ocr）</li>
  *   <li>按 mode 解析返回值：detail / list / text 三种结构分别落到不同字段</li>
@@ -64,7 +64,7 @@ public class OcrConsumer {
     private final RabbitTemplate rabbitTemplate;
     private final OcrTaskStateService ocrTaskStateService;
     private final OcrConfigurationProperties ocrConfig;
-    private final MinioUtil minioUtil;
+    private final S3Util s3Util;
 
     /**
      * 监听 ocr.queue 队列并处理 OCR 任务。
@@ -72,7 +72,7 @@ public class OcrConsumer {
      * 消息结构（来自 {@link com.hollow.build.ocr.service.impl.OcrServiceImpl}）：
      * <ul>
      *   <li><b>taskId</b>：任务唯一标识</li>
-     *   <li><b>bucketName / objectName</b>：MinIO 中文件的位置</li>
+     *   <li><b>bucketName / objectName</b>：S3 中文件的位置</li>
      *   <li><b>fileName / contentType</b>：原始文件名与 MIME，写入 multipart Content-Disposition / Content-Type</li>
      *   <li><b>mode</b>：远程服务返回模式 detail / list / text</li>
      *   <li><b>minConfidence</b>：可选的置信度阈值（0~1）</li>
@@ -125,9 +125,9 @@ public class OcrConsumer {
         ocrTaskStateService.updateStatus(taskId, "PROCESSING", null, null, retryCount);
 
         try {
-            // 从 MinIO 读取文件字节
+            // 从 S3 对象存储读取文件字节
             byte[] fileBytes;
-            try (InputStream is = minioUtil.getObject(bucketName, objectName)) {
+            try (InputStream is = s3Util.getObject(bucketName, objectName)) {
                 fileBytes = is.readAllBytes();
             }
 

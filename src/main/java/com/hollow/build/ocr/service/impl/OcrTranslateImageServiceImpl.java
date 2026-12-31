@@ -8,7 +8,7 @@ import com.hollow.build.config.RabbitMQConfig;
 import com.hollow.build.ocr.dto.OcrTranslateImageTaskDto;
 import com.hollow.build.ocr.service.OcrTranslateImageService;
 import com.hollow.build.ocr.service.OcrTranslateImageTaskStateService;
-import com.hollow.build.utils.MinioUtil;
+import com.hollow.build.utils.S3Util;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -47,7 +47,7 @@ public class OcrTranslateImageServiceImpl implements OcrTranslateImageService {
     private final OcrTranslateImageTaskStateService taskStateService;
     private final OcrConfigurationProperties ocrConfig;
     private final AiConfigurationProperties aiConfig;
-    private final MinioUtil minioUtil;
+    private final S3Util s3Util;
 
     @Override
     public ApiResponse<OcrTranslateImageTaskDto> submitTask(MultipartFile file,
@@ -80,10 +80,10 @@ public class OcrTranslateImageServiceImpl implements OcrTranslateImageService {
             String monthPath = LocalDate.now().format(OBJECT_MONTH_PATH_FORMATTER);
             String objectName = "ocr-translate/" + monthPath + "/" + taskId + "/source-"
                     + (fileName != null ? fileName : "image.png");
-            String bucketName = ocrConfig.getMinioBucket();
-            minioUtil.ensureBucketExists(bucketName);
+            String bucketName = ocrConfig.getS3Bucket();
+            s3Util.ensureBucketExists(bucketName);
             try (InputStream inputStream = file.getInputStream()) {
-                minioUtil.uploadChunk(bucketName, objectName, inputStream, file.getContentType());
+                s3Util.uploadChunk(bucketName, objectName, inputStream, file.getContentType());
             }
 
             Map<String, Object> message = new HashMap<>();

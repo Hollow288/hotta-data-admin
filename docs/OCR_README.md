@@ -38,7 +38,7 @@
 
 ## POST /api/v1/ocr/submit — 提交任务
 
-上传图片或 PDF，文件会被写入 MinIO 临时 bucket，并向 RabbitMQ `ocr.queue` 投递任务消息。接口立即返回 `taskId` 与 `PENDING` 状态。
+上传图片或 PDF，文件会被写入 S3 临时 bucket，并向 RabbitMQ `ocr.queue` 投递任务消息。接口立即返回 `taskId` 与 `PENDING` 状态。
 
 ### 请求
 
@@ -102,7 +102,7 @@ curl -X POST "http://localhost:5777/api/v1/ocr/submit?mode=list&minConfidence=0.
 ### IP 限流
 
 每个客户端 IP 每天最多调用本接口 **20 次**（由 `com.hollow.ocr.daily-ip-limit` 控制）。
-超出后接口直接返回 `code = 429`，不会写入 MinIO 或入队 MQ：
+超出后接口直接返回 `code = 429`，不会写入 S3 或入队 MQ：
 
 ```json
 {
@@ -129,7 +129,7 @@ curl -X POST "http://localhost:5777/api/v1/ocr/submit?mode=list&minConfidence=0.
 | 400 | `mode 仅支持 detail / list / text` | `mode` 取了非法值 |
 | 400 | `minConfidence 必须在 [0, 1] 之间` | `minConfidence` 越界 |
 | 429 | `OCR 调用次数已达上限...` | 当前 IP 当天已用完 `daily-ip-limit` |
-| 500 | `提交 OCR 任务失败: ...` | MinIO 写入失败 / RabbitMQ 未确认收到消息 |
+| 500 | `提交 OCR 任务失败: ...` | S3 对象存储写入失败 / RabbitMQ 未确认收到消息 |
 | 502 | `OCR 服务地址未配置` | 后端未配置 `service-url`，属于运维问题 |
 
 `500` 这种情况意味着 MQ 入队失败，任务**不会**留下假 PENDING——后端会立刻把它标记为 FAILED 后再返回错误。
@@ -314,7 +314,7 @@ OcrController.submit
    │
    ▼
 OcrServiceImpl.submitTask
-   ├─► MinIO  (写入临时 bucket: ocr-temp/ocr/{yyyy}/{MM}/{taskId}/{fileName})
+   ├─► S3     (写入临时 bucket: ocr-temp/ocr/{yyyy}/{MM}/{taskId}/{fileName})
    ├─► Redis  (key: ocr:result:{taskId}, status=PENDING)
    └─► RabbitMQ (exchange=ocr.exchange, routingKey=ocr.task)
                  │
@@ -324,7 +324,7 @@ OcrServiceImpl.submitTask
                  ▼
          OcrConsumer.handleOcrTask
             ├─► Redis  (status=PROCESSING)
-            ├─► MinIO  (读回文件)
+            ├─► S3     (读回文件)
             ├─► 调远程 OCR
             └─► Redis  (status=SUCCESS / FAILED, 写入识别结果)
 
@@ -359,7 +359,7 @@ OcrController.getResult ──► Redis (读 ocr:result:{taskId})
 | `retry-delay-millis` | `15000` | 重试队列 TTL，即两次重试间隔（毫秒） |
 | `pending-timeout-seconds` | `300` | 任务允许停留 PENDING 的最大秒数 |
 | `pending-timeout-scan-interval-millis` | `60000` | 扫描超时 PENDING 任务的间隔（毫秒） |
-| `minio-bucket` | `ocr-temp` | OCR 临时文件使用的 MinIO bucket |
+| `s3-bucket` | `ocr-temp` | OCR 临时文件使用的 S3 bucket |
 | `daily-ip-limit` | `20` | 每个 IP 每天允许调用 `submit` 的最大次数（仅 `submit`，不限制查询） |
 
 > Spring 的 multipart 上限（`spring.servlet.multipart.max-file-size` / `max-request-size`）也需要 ≥ `max-file-size-bytes`，否则文件会被框架层先拦截。

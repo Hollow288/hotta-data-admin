@@ -3,7 +3,7 @@ package com.hollow.build.hotta.weapons;
 
 
 
-import com.hollow.build.utils.MinioUtil;
+import com.hollow.build.utils.S3Util;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -26,7 +26,7 @@ public class WeaponsServiceImpl implements WeaponsService {
 
     private final WeaponsRepository weaponsRepository;
 
-    private final MinioUtil minioUtil;
+    private final S3Util s3Util;
 
     private final MongoTemplate mongoTemplate;
 
@@ -43,14 +43,14 @@ public class WeaponsServiceImpl implements WeaponsService {
 
                     // 武器图标
                     weapons.setWeaponIcon(
-                            minioUtil.fileUrlEncoderChance(weapons.getWeaponIcon(), "hotta")
+                            s3Util.fileUrlEncoderChance(weapons.getWeaponIcon(), "hotta")
                     );
 
                     // 技能图标
                     if (weapons.getWeaponSkill() != null) {
                         weapons.getWeaponSkill().forEach(skill ->
                                 skill.setIcon(
-                                        minioUtil.fileUrlEncoderChance(skill.getIcon(), "hotta")
+                                        s3Util.fileUrlEncoderChance(skill.getIcon(), "hotta")
                                 )
                         );
                     }
@@ -59,7 +59,7 @@ public class WeaponsServiceImpl implements WeaponsService {
                     if (weapons.getWeaponModifyData() != null) {
                         weapons.getWeaponModifyData().forEach(modifyData ->
                                 modifyData.setAttributeIcon(
-                                        minioUtil.fileUrlEncoderChance(modifyData.getAttributeIcon(), "hotta")
+                                        s3Util.fileUrlEncoderChance(modifyData.getAttributeIcon(), "hotta")
                                 )
                         );
                     }
@@ -85,12 +85,12 @@ public class WeaponsServiceImpl implements WeaponsService {
         }
 
         // 拼接主图标
-        weapons.setWeaponIcon(minioUtil.fileUrlEncoderChance(weapons.getWeaponIcon(),"hotta"));
+        weapons.setWeaponIcon(s3Util.fileUrlEncoderChance(weapons.getWeaponIcon(),"hotta"));
 
         // 拼接技能图标
         if (weapons.getWeaponSkill() != null) {
             weapons.getWeaponSkill().forEach(skill ->
-                    skill.setIcon(minioUtil.fileUrlEncoderChance(skill.getIcon(),"hotta"))
+                    skill.setIcon(s3Util.fileUrlEncoderChance(skill.getIcon(),"hotta"))
             );
         }
 
@@ -98,7 +98,7 @@ public class WeaponsServiceImpl implements WeaponsService {
         if (weapons.getWeaponModifyData() != null) {
             weapons.getWeaponModifyData().forEach(modifyData ->
                     modifyData.setAttributeIcon(
-                            minioUtil.fileUrlEncoderChance(modifyData.getAttributeIcon(), "hotta")
+                            s3Util.fileUrlEncoderChance(modifyData.getAttributeIcon(), "hotta")
                     )
             );
         }
@@ -154,7 +154,7 @@ public class WeaponsServiceImpl implements WeaponsService {
 
         // 处理图标 URL
         weaponSearchList.forEach(weaponListDto -> {
-            weaponListDto.setWeaponIcon(minioUtil.fileUrlEncoderChance(weaponListDto.getWeaponIcon(), "hotta"));
+            weaponListDto.setWeaponIcon(s3Util.fileUrlEncoderChance(weaponListDto.getWeaponIcon(), "hotta"));
         });
 
         return weaponSearchList;

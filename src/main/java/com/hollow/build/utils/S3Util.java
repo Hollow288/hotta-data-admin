@@ -1,6 +1,6 @@
 package com.hollow.build.utils;
 
-import com.hollow.build.config.MinioConfigurationProperties;
+import com.hollow.build.config.S3ConfigurationProperties;
 import io.minio.*;
 import io.minio.http.Method;
 import io.minio.messages.Bucket;
@@ -21,24 +21,24 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * MinIO 对象存储工具类
+ * S3 对象存储工具类
  * 提供 bucket 管理、文件上传/下载、URL 生成、分片上传合并等功能
  *
  * @version 4.0
  */
 @Component
-public class MinioUtil {
+public class S3Util {
 
-    private final MinioClient minioClient;
-    private final MinioClient publicMinioClient;
-    private final MinioConfigurationProperties minioConfigurationProperties;
+    private final MinioClient s3Client;
+    private final MinioClient publicS3Client;
+    private final S3ConfigurationProperties s3ConfigurationProperties;
 
-    public MinioUtil(@Qualifier("minioClient") MinioClient minioClient,
-                     @Qualifier("publicMinioClient") MinioClient publicMinioClient,
-                     MinioConfigurationProperties minioConfigurationProperties) {
-        this.minioClient = minioClient;
-        this.publicMinioClient = publicMinioClient;
-        this.minioConfigurationProperties = minioConfigurationProperties;
+    public S3Util(@Qualifier("s3Client") MinioClient s3Client,
+                  @Qualifier("publicS3Client") MinioClient publicS3Client,
+                  S3ConfigurationProperties s3ConfigurationProperties) {
+        this.s3Client = s3Client;
+        this.publicS3Client = publicS3Client;
+        this.s3ConfigurationProperties = s3ConfigurationProperties;
     }
 
     /** 预签名 URL 默认过期时间：24 小时（单位：秒） */
@@ -47,7 +47,7 @@ public class MinioUtil {
     // ======================== 内部类 ========================
 
     /**
-     * 表示 MinIO 对象的存储位置（bucket 名 + object 路径）
+     * 表示 S3 对象的存储位置（bucket 名 + object 路径）
      */
     private static final class ObjectLocation {
         private final String bucketName;
@@ -71,8 +71,8 @@ public class MinioUtil {
      */
     @SneakyThrows(Exception.class)
     public void ensureBucketExists(String bucketName) {
-        if (!minioClient.bucketExists(BucketExistsArgs.builder().bucket(bucketName).build())) {
-            minioClient.makeBucket(MakeBucketArgs.builder().bucket(bucketName).build());
+        if (!s3Client.bucketExists(BucketExistsArgs.builder().bucket(bucketName).build())) {
+            s3Client.makeBucket(MakeBucketArgs.builder().bucket(bucketName).build());
         }
     }
 
@@ -84,7 +84,7 @@ public class MinioUtil {
      */
     @SneakyThrows(Exception.class)
     public boolean bucketExists(String bucketName) {
-        return minioClient.bucketExists(BucketExistsArgs.builder().bucket(bucketName).build());
+        return s3Client.bucketExists(BucketExistsArgs.builder().bucket(bucketName).build());
     }
 
     /**
@@ -95,7 +95,7 @@ public class MinioUtil {
      */
     public boolean removeBucket(String bucketName) {
         try {
-            minioClient.removeBucket(RemoveBucketArgs.builder().bucket(bucketName).build());
+            s3Client.removeBucket(RemoveBucketArgs.builder().bucket(bucketName).build());
             return true;
         } catch (Exception e) {
             e.printStackTrace();
@@ -111,7 +111,7 @@ public class MinioUtil {
      */
     @SneakyThrows(Exception.class)
     public Optional<Bucket> getBucket(String bucketName) {
-        return minioClient.listBuckets().stream()
+        return s3Client.listBuckets().stream()
                 .filter(b -> b.name().equals(bucketName))
                 .findFirst();
     }
@@ -149,7 +149,7 @@ public class MinioUtil {
     }
 
     /**
-     * 上传本地文件到 MinIO
+     * 上传本地文件到 S3 对象存储
      *
      * @param bucketName 目标 bucket
      * @param objectName 存储对象名称（含路径）
@@ -159,7 +159,7 @@ public class MinioUtil {
     @SneakyThrows(Exception.class)
     public ObjectWriteResponse putObject(String bucketName, String objectName, String fileName) {
         ensureBucketExists(bucketName);
-        return minioClient.uploadObject(
+        return s3Client.uploadObject(
                 UploadObjectArgs.builder()
                         .bucket(bucketName)
                         .object(objectName)
@@ -169,7 +169,7 @@ public class MinioUtil {
     }
 
     /**
-     * 通过输入流上传文件到 MinIO
+     * 通过输入流上传文件到 S3 对象存储
      *
      * @param bucketName  目标 bucket
      * @param objectName  存储对象名称（含路径）
@@ -179,7 +179,7 @@ public class MinioUtil {
     @SneakyThrows(Exception.class)
     public ObjectWriteResponse putObject(String bucketName, String objectName, InputStream inputStream) {
         ensureBucketExists(bucketName);
-        return minioClient.putObject(
+        return s3Client.putObject(
                 PutObjectArgs.builder()
                         .bucket(bucketName)
                         .object(objectName)
@@ -201,7 +201,7 @@ public class MinioUtil {
     public boolean uploadChunk(String bucketName, String objectName,
                                InputStream inputStream, String contentType) {
         ensureBucketExists(bucketName);
-        minioClient.putObject(
+        s3Client.putObject(
                 PutObjectArgs.builder()
                         .bucket(bucketName)
                         .object(objectName)
@@ -236,7 +236,7 @@ public class MinioUtil {
             contentType = "application/octet-stream";
         }
 
-        minioClient.composeObject(
+        s3Client.composeObject(
                 ComposeObjectArgs.builder()
                         .bucket(bucketName)
                         .object(targetName)
@@ -256,7 +256,7 @@ public class MinioUtil {
      * @return 包含 "name" 和 "size" 字段的 Map 列表；发生异常时返回 null
      */
     public List<HashMap<String, Object>> listObjects(String bucketName) {
-        Iterable<Result<Item>> results = minioClient.listObjects(
+        Iterable<Result<Item>> results = s3Client.listObjects(
                 ListObjectsArgs.builder().bucket(bucketName).build());
         List<HashMap<String, Object>> objectItems = new ArrayList<>();
         try {
@@ -286,7 +286,7 @@ public class MinioUtil {
         List<Integer> chunkIndices = new ArrayList<>();
         String prefix = "temp/" + identifier + "/";
 
-        Iterable<Result<Item>> results = minioClient.listObjects(
+        Iterable<Result<Item>> results = s3Client.listObjects(
                 ListObjectsArgs.builder()
                         .bucket(bucketName)
                         .prefix(prefix)
@@ -315,7 +315,7 @@ public class MinioUtil {
      */
     @SneakyThrows(Exception.class)
     public InputStream getObject(String bucketName, String objectName) {
-        return minioClient.getObject(
+        return s3Client.getObject(
                 GetObjectArgs.builder().bucket(bucketName).object(objectName).build()
         );
     }
@@ -329,7 +329,7 @@ public class MinioUtil {
      */
     @SneakyThrows(Exception.class)
     public void download(String bucketName, String fileName, HttpServletResponse response) {
-        StatObjectResponse stat = minioClient.statObject(
+        StatObjectResponse stat = s3Client.statObject(
                 StatObjectArgs.builder().bucket(bucketName).object(fileName).build()
         );
         response.setContentType(stat.contentType());
@@ -337,7 +337,7 @@ public class MinioUtil {
         response.setHeader("Content-Disposition",
                 "attachment;filename=" + URLEncoder.encode(fileName, "UTF-8"));
 
-        try (InputStream is = minioClient.getObject(
+        try (InputStream is = s3Client.getObject(
                 GetObjectArgs.builder().bucket(bucketName).object(fileName).build())) {
             IOUtils.copy(is, response.getOutputStream());
         }
@@ -355,7 +355,7 @@ public class MinioUtil {
      */
     @SneakyThrows(Exception.class)
     public String getUploadObjectUrl(String bucketName, String objectName, Integer expires) {
-        return publicMinioClient.getPresignedObjectUrl(
+        return publicS3Client.getPresignedObjectUrl(
                 GetPresignedObjectUrlArgs.builder()
                         .method(Method.PUT)
                         .bucket(bucketName)
@@ -375,7 +375,7 @@ public class MinioUtil {
      */
     @SneakyThrows(Exception.class)
     public String getPreviewFileUrl(String bucketName, String objectName, Integer expires) {
-        return publicMinioClient.getPresignedObjectUrl(
+        return publicS3Client.getPresignedObjectUrl(
                 GetPresignedObjectUrlArgs.builder()
                         .method(Method.GET)
                         .bucket(bucketName)
@@ -409,7 +409,7 @@ public class MinioUtil {
     /**
      * 构建带过期时间的预签名文件访问 URL。
      *
-     * 优先尝试解析路径生成 MinIO 预签名 URL；
+     * 优先尝试解析路径生成 S3 预签名 URL；
      * 若解析失败则降级为旧版公开 URL 拼接方式。
      *
      * @param originalPath 原始文件路径（可能含反斜杠或多余斜杠）
@@ -426,7 +426,7 @@ public class MinioUtil {
         if (!normalizedPath.isBlank()) {
             ObjectLocation location = resolveObjectLocation(normalizedPath, prefix);
             if (location != null) {
-                return publicMinioClient.getPresignedObjectUrl(
+                return publicS3Client.getPresignedObjectUrl(
                         GetPresignedObjectUrlArgs.builder()
                                 .method(Method.GET)
                                 .bucket(location.getBucketName())
@@ -453,7 +453,7 @@ public class MinioUtil {
         List<DeleteObject> deleteObjects = objects.stream()
                 .map(DeleteObject::new)
                 .collect(Collectors.toList());
-        return minioClient.removeObjects(
+        return s3Client.removeObjects(
                 RemoveObjectsArgs.builder().bucket(bucketName).objects(deleteObjects).build()
         );
     }
@@ -461,7 +461,7 @@ public class MinioUtil {
     // ======================== 私有辅助方法 ========================
 
     /**
-     * 单文件上传核心逻辑：生成带时间戳的文件名并写入 MinIO
+     * 单文件上传核心逻辑：生成带时间戳的文件名并写入 S3 对象存储
      *
      * @param file       上传的文件
      * @param bucketName 目标 bucket
@@ -472,7 +472,7 @@ public class MinioUtil {
     private String uploadSingle(MultipartFile file, String bucketName, String filePath) {
         String fileName = generateFileName(file.getOriginalFilename());
         try (InputStream in = file.getInputStream()) {
-            minioClient.putObject(
+            s3Client.putObject(
                     PutObjectArgs.builder()
                             .bucket(bucketName)
                             .object(filePath + fileName)
@@ -533,7 +533,7 @@ public class MinioUtil {
         String finalPrefix = normalizedPrefix.isEmpty() ? "" : normalizedPrefix + "/";
 
         String publicEndpoint = stripTrailingSlashes(
-                minioConfigurationProperties.resolvePublicEndpoint().trim()
+                s3ConfigurationProperties.resolvePublicEndpoint().trim()
         );
         return publicEndpoint + "/" + finalPrefix + baseUrl + encodedFileName;
     }
@@ -604,7 +604,7 @@ public class MinioUtil {
     }
 
     /**
-     * 从标准化路径中解析出 MinIO 对象位置（bucket 名 + object 路径）。
+     * 从标准化路径中解析出 S3 对象位置（bucket 名 + object 路径）。
      *
      * 解析规则：
      * - prefix 非空：路径以 "{prefix}/" 开头时去掉前缀，否则直接作为 objectPath
