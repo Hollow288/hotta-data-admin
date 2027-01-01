@@ -28,11 +28,12 @@ import java.util.regex.Pattern;
 /**
  * 东方财富/天天基金公开接口客户端。
  * <p>
- * 负责三件事：
+ * 负责四件事：
  * <ol>
  *   <li>{@link #searchFund(String)} —— 校验基金代码是否存在并取名称/类型（搜索接口）；</li>
  *   <li>{@link #fetchNavHistory(String, int, int)} —— 拉取官方历史真实净值（lsjz 接口，需带 Referer）；</li>
- *   <li>{@link #fetchProfile(String)} —— 拉取基金画像（pingzhongdata，JS 文件，正则提取阶段涨幅/排名/规模/经理）。</li>
+ *   <li>{@link #fetchProfile(String)} —— 拉取基金画像（pingzhongdata，JS 文件，正则提取阶段涨幅/排名/规模/经理）；</li>
+ *   <li>{@link #fetchPeriodRanks(String)} —— 拉取阶段涨幅与同类排名（网页版 F10 jdzf 接口）。</li>
  * </ol>
  * 均为非官方接口，调用方需自行处理失败与限流。
  */
@@ -50,9 +51,6 @@ public class EastMoneyFundClient {
     private static final String USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 
-    /** 移动端 JSON 接口对完整浏览器 UA 偶发返回 61136403，实测简短 UA 更稳定。 */
-    private static final String MOBILE_USER_AGENT = "Mozilla/5.0";
-
     /** 基金搜索/联想接口（用于校验代码 + 取名称、类型）。 */
     private static final String SEARCH_URL = "https://fundsuggest.eastmoney.com/FundSearch/api/FundSearchAPI.ashx?m=1&key=";
 
@@ -62,8 +60,14 @@ public class EastMoneyFundClient {
     /** 基金画像数据接口（JS 文件，含阶段涨幅/排名/规模/经理等）。 */
     private static final String PINGZHONG_URL = "https://fund.eastmoney.com/pingzhongdata/";
 
-    /** 天天基金移动端公开接口（JSON，补充阶段排名/主要持仓）。 */
-    private static final String MOBILE_API_URL = "https://fundmobapi.eastmoney.com/FundMNewApi/";
+    /** 基金阶段涨幅与同类排名接口（网页版 F10 jdzf，替代已触发反爬假数据的移动端 FundMNPeriodIncrease）。 */
+    private static final String JDZF_URL = "https://fundf10.eastmoney.com/FundArchivesDatas.aspx?type=jdzf&code=";
+
+    private static final Pattern UL_PATTERN =
+            Pattern.compile("<ul\\b[^>]*>(.*?)</ul>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern LI_PATTERN =
+            Pattern.compile("<li\\b[^>]*>(.*?)</li>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern HTML_TAG_PATTERN = Pattern.compile("<[^>]+>");
 
     private final FundConfigurationProperties fundConfig;
 
@@ -137,6 +141,9 @@ public class EastMoneyFundClient {
         if (resp.statusCode() != 200) {
             throw new IllegalStateException("历史净值接口异常状态码: " + resp.statusCode() + ", code=" + code);
         }
+        if (isAntiBotFlagged(resp)) {
+            throw new IllegalStateException("历史净值接口返回反爬标记 X-Data-Flag, code=" + code);
+        }
 
         JSONObject root = JSON.parseObject(resp.body());
         if (root == null) {
@@ -191,7 +198,18 @@ public class EastMoneyFundClient {
                 log.warn("pingzhongdata 异常状态码: {}, code={}", resp.statusCode(), code);
                 return null;
             }
+            if (isAntiBotFlagged(resp)) {
+                log.error("pingzhongdata 返回反爬标记 X-Data-Flag，已拒绝入库 code={}", code);
+                return null;
+            }
             String body = resp.body();
+
+            String returnedCode = extractScalar(body, "var fS_code");
+            if (returnedCode != null && !returnedCode.isBlank() && !code.equals(returnedCode)) {
+                log.error("pingzhongdata 返回基金代码不匹配，疑似反爬/错配响应，已拒绝入库 expected={} actual={}",
+                        code, returnedCode);
+                return null;
+            }
 
             FundProfile p = new FundProfile();
             p.setFundCode(code);
@@ -265,18 +283,19 @@ public class EastMoneyFundClient {
     }
 
     /**
-     * 拉取阶段收益、同类平均、沪深300对比与同类排名。
+     * 拉取阶段收益、同类平均、沪深300对比与同类排名（东方财富网页版 F10 jdzf 接口）。
      *
      * @param code 基金代码
-     * @return 阶段排名列表；调用失败返回空列表
+     * @return 阶段排名列表；调用或解析失败返回空列表
      */
     public List<FundPeriodRank> fetchPeriodRanks(String code) {
         try {
-            URI uri = URI.create(buildPeriodRankUrl(code));
+            String encoded = URLEncoder.encode(code, StandardCharsets.UTF_8);
+            URI uri = URI.create(JDZF_URL + encoded);
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(uri)
-                    .header("User-Agent", MOBILE_USER_AGENT)
-                    .header("Referer", fundConfig.getEastmoneyReferer())
+                    .header("User-Agent", USER_AGENT)
+                    .header("Referer", "https://fundf10.eastmoney.com/jdzf_" + encoded + ".html")
                     .timeout(Duration.ofSeconds(fundConfig.getRequestTimeoutSeconds()))
                     .GET()
                     .build();
@@ -285,47 +304,73 @@ public class EastMoneyFundClient {
                 log.warn("阶段排名接口异常状态码: {}, code={}", resp.statusCode(), code);
                 return List.of();
             }
-
-            JSONObject root = JSON.parseObject(resp.body());
-            JSONArray arr = root == null ? null : root.getJSONArray("Datas");
-            if (arr == null || arr.isEmpty()) {
-                log.warn("阶段排名接口无数据 code={} errCode={} errMsg={} body={}",
-                        code,
-                        root == null ? null : root.getString("ErrCode"),
-                        root == null ? null : root.getString("ErrMsg"),
-                        bodySnippet(resp.body()));
+            if (isAntiBotFlagged(resp)) {
+                log.error("阶段排名接口返回反爬标记 X-Data-Flag，已拒绝入库 code={}", code);
                 return List.of();
             }
 
-            LocalDate asOf = parseExpansionDate(root);
-            List<FundPeriodRank> list = new ArrayList<>();
-            for (int i = 0; i < arr.size(); i++) {
-                JSONObject item = arr.getJSONObject(i);
-                if (item == null) {
-                    continue;
-                }
-                String periodCode = item.getString("title");
-                if (periodCode == null || periodCode.isBlank()) {
-                    continue;
-                }
-
-                FundPeriodRank rank = new FundPeriodRank();
-                rank.setFundCode(code);
-                rank.setPeriodCode(periodCode);
-                rank.setPeriodName(periodName(periodCode));
-                rank.setFundReturn(parseDecimal(item.getString("syl")));
-                rank.setSimilarAverageReturn(parseDecimal(item.getString("avg")));
-                rank.setBenchmarkReturn(parseDecimal(item.getString("hs300")));
-                rank.setRankNo(parseInteger(item.getString("rank")));
-                rank.setRankTotal(parseInteger(item.getString("sc")));
-                rank.setAsOf(asOf);
-                list.add(rank);
+            List<FundPeriodRank> list = parseJdzfPeriodRanks(code, resp.body());
+            if (list.isEmpty()) {
+                log.warn("阶段排名接口无有效数据 code={} body={}", code, bodySnippet(resp.body()));
             }
             return list;
         } catch (Exception e) {
             log.error("拉取阶段排名失败 code={}", code, e);
             return List.of();
         }
+    }
+
+    /**
+     * 解析 F10 {@code type=jdzf} 返回的 {@code var apidata={ content:"..." };} HTML 片段。
+     */
+    static List<FundPeriodRank> parseJdzfPeriodRanks(String code, String body) {
+        String html = extractJdzfContent(body);
+        if (html == null || html.isBlank()) {
+            return List.of();
+        }
+
+        List<FundPeriodRank> list = new ArrayList<>();
+        Matcher ulMatcher = UL_PATTERN.matcher(html);
+        while (ulMatcher.find()) {
+            String ulInner = ulMatcher.group(1);
+            List<String> cells = new ArrayList<>();
+            Matcher liMatcher = LI_PATTERN.matcher(ulInner);
+            while (liMatcher.find()) {
+                cells.add(stripHtml(liMatcher.group(1)));
+            }
+            if (cells.size() < 5) {
+                continue;
+            }
+            String periodCode = periodCodeFromTitle(cells.get(0));
+            if (periodCode == null) {
+                continue;
+            }
+
+            FundPeriodRank rank = new FundPeriodRank();
+            rank.setFundCode(code);
+            rank.setPeriodCode(periodCode);
+            rank.setPeriodName(periodName(periodCode));
+            rank.setFundReturn(parsePercent(cells.get(1)));
+            rank.setSimilarAverageReturn(parsePercent(cells.get(2)));
+            rank.setBenchmarkReturn(parsePercent(cells.get(3)));
+            fillRank(rank, cells.get(4));
+            list.add(rank);
+        }
+        boolean hasAnyReturn = list.stream().anyMatch(r -> r.getFundReturn() != null);
+        return hasAnyReturn ? list : List.of();
+    }
+
+    /**
+     * 检查东方财富响应头是否带有反爬假数据标记（如 {@code X-Data-Flag: 1}）。
+     */
+    static boolean isAntiBotFlagged(HttpResponse<?> resp) {
+        if (resp == null || resp.headers() == null) {
+            return false;
+        }
+        return resp.headers().firstValue("X-Data-Flag")
+                .map(String::trim)
+                .filter(v -> !v.isEmpty() && !"0".equals(v))
+                .isPresent();
     }
 
     /**
@@ -340,18 +385,97 @@ public class EastMoneyFundClient {
         return m.find() ? m.group(1).trim() : null;
     }
 
-    private static String buildPeriodRankUrl(String code) {
-        String encoded = URLEncoder.encode(code, StandardCharsets.UTF_8);
-        return MOBILE_API_URL + "FundMNPeriodIncrease"
-                + "?AppVersion=6.3.8"
-                + "&FCODE=" + encoded
-                + "&MobileKey=3EA024C2-7F22-408B-95E4-383D38160FB3"
-                + "&OSVersion=14.3"
-                + "&deviceid=3EA024C2-7F22-408B-95E4-383D38160FB3"
-                + "&passportid=3061335960830820"
-                + "&plat=Iphone"
-                + "&product=EFund"
-                + "&version=6.3.6";
+    private static String extractJdzfContent(String body) {
+        if (body == null || body.isBlank()) {
+            return null;
+        }
+        int keyIdx = body.indexOf("content");
+        if (keyIdx < 0) {
+            return null;
+        }
+        int colonIdx = body.indexOf(':', keyIdx + "content".length());
+        if (colonIdx < 0) {
+            return null;
+        }
+        int start = -1;
+        for (int i = colonIdx + 1; i < body.length(); i++) {
+            char c = body.charAt(i);
+            if (c == '"') {
+                start = i + 1;
+                break;
+            }
+            if (!Character.isWhitespace(c)) {
+                return null;
+            }
+        }
+        if (start < 0) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder(body.length() - start);
+        for (int i = start; i < body.length(); i++) {
+            char c = body.charAt(i);
+            if (c == '\\' && i + 1 < body.length()) {
+                sb.append(body.charAt(++i));
+            } else if (c == '"') {
+                return sb.toString();
+            } else {
+                sb.append(c);
+            }
+        }
+        return null;
+    }
+
+    private static String stripHtml(String fragment) {
+        if (fragment == null) {
+            return "";
+        }
+        return HTML_TAG_PATTERN.matcher(fragment).replaceAll("").replace("&nbsp;", " ").trim();
+    }
+
+    private static BigDecimal parsePercent(String text) {
+        if (text == null) {
+            return null;
+        }
+        String cleaned = text.replace("%", "").trim();
+        if (cleaned.isEmpty() || "---".equals(cleaned) || "--".equals(cleaned)) {
+            return null;
+        }
+        return parseDecimal(cleaned);
+    }
+
+    private static void fillRank(FundPeriodRank rank, String rankText) {
+        if (rankText == null) {
+            return;
+        }
+        String text = rankText.trim();
+        int sep = text.indexOf('|');
+        if (sep < 0) {
+            sep = text.indexOf('/');
+        }
+        if (sep < 0) {
+            return;
+        }
+        rank.setRankNo(parseInteger(text.substring(0, sep)));
+        rank.setRankTotal(parseInteger(text.substring(sep + 1)));
+    }
+
+    private static String periodCodeFromTitle(String title) {
+        if (title == null) {
+            return null;
+        }
+        return switch (title.trim()) {
+            case "近1周" -> "Z";
+            case "近1月" -> "Y";
+            case "近3月" -> "3Y";
+            case "近6月" -> "6Y";
+            case "近1年" -> "1N";
+            case "近2年" -> "2N";
+            case "近3年" -> "3N";
+            case "近5年" -> "5N";
+            case "今年来", "今年以来" -> "JN";
+            case "成立来", "成立以来" -> "LN";
+            default -> null;
+        };
     }
 
     private static String bodySnippet(String body) {
@@ -360,32 +484,6 @@ public class EastMoneyFundClient {
         }
         String text = body.replace('\r', ' ').replace('\n', ' ').trim();
         return text.length() <= 500 ? text : text.substring(0, 500);
-    }
-
-    private static LocalDate parseExpansionDate(JSONObject root) {
-        if (root == null) {
-            return null;
-        }
-        Object expansion = root.get("Expansion");
-        if (expansion instanceof JSONObject obj) {
-            return parseDate(obj.getString("TIME"));
-        }
-        return parseDate(expansion == null ? null : expansion.toString());
-    }
-
-    private static LocalDate parseDate(String value) {
-        if (value == null || value.isBlank() || "--".equals(value.trim())) {
-            return null;
-        }
-        String text = value.trim();
-        if (text.length() >= 10) {
-            text = text.substring(0, 10);
-        }
-        try {
-            return LocalDate.parse(text);
-        } catch (Exception e) {
-            return null;
-        }
     }
 
     private static String periodName(String code) {
